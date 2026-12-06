@@ -5,3 +5,7 @@ compatibility_date = "2026-12-01"
 [vars]
 COINGECKO_PLAN = "demo"
 # Secret, never commit it:  npx wrangler secret put COINGECKO_API_KEY
+
+# Workers AI (free daily allocation) for /ai/chat and /ai/tts. No key needed: wrangler binds it on deploy.
+[ai]
+binding = "AI"

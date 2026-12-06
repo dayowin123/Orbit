@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.mjs",
     "start:env": "node --env-file=.env src/server.mjs",
-    "test": "node --test test/core.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "deploy:cf": "npx wrangler deploy"
   }
 }

@@ -8,6 +8,8 @@ import { DEFAULT_PROXY_URL, NETWORKS, NetworkId } from '@/lib/config'
 import { refreshWidget } from '@/widget/update'
 import { checkNewPayments } from '@/services/background'
 import { requestPinWidget } from '@/widget/pin'
+import { clearChat } from '@/services/storage'
+import { stopSpeaking } from '@/services/tts'
 
 export default function SettingsScreen() {
   const { settings } = useSettings()
@@ -111,6 +113,34 @@ function SettingsBody() {
         />
       </Card>
       <Card>
+        <Row>
+          <View style={{ flex: 1 }}>
+            <H2>Spoken replies</H2>
+            <Muted>
+              The assistant reads its answers aloud in a natural voice made by the Orbit proxy (Cloudflare Workers AI).
+              If the voice is unavailable you still get the text.
+            </Muted>
+          </View>
+          <Switch
+            value={settings.voiceReplies}
+            onValueChange={(v) => {
+              if (!v) stopSpeaking()
+              update({ voiceReplies: v })
+            }}
+            trackColor={{ true: colors.accent, false: colors.border }}
+          />
+        </Row>
+        <Button
+          title="Clear assistant chat"
+          variant="secondary"
+          onPress={() =>
+            clearChat()
+              .then(() => Alert.alert('Chat cleared', 'The assistant forgot this conversation.'))
+              .catch(() => {})
+          }
+        />
+      </Card>
+      <Card>
         <H2>Home-screen widget</H2>
         <Muted>
           Long-press your home screen → Widgets → Orbit. Shows wallet value, your Circle pot in US dollars, SKR price,
@@ -137,8 +167,8 @@ function SettingsBody() {
           Orbit stores only public data on this phone: settings, Circles, wallet addresses and the names you give them.
           Keys stay in your wallet.
         </Body>
-        <Muted onPress={() => Linking.openURL('https://github.com/dayowin123/orbit')}>
-          Source: github.com/dayowin123/orbit
+        <Muted onPress={() => Linking.openURL('https://github.com/dayowin123/Orbit')}>
+          Source: github.com/dayowin123/Orbit
         </Muted>
       </Card>
       <Attribution onchain />

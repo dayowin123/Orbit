@@ -12,16 +12,16 @@ Built for the **CoinGecko x Superteam "Long Tail" hackathon, Seeker Mobile Apps 
 
 ## Features
 
-|                        |                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Dollar Circles**     | A Circle is set in US dollars ("$20 a week"). Members collect in turn. No server, no smart contract: a Circle is defined by its invite (QR code or `orbit://join` link).                                                                                                                                     |
-| **Pay in any token**   | Pick USDC, USDT, SOL, cbBTC or whETH. Orbit quotes the live CoinGecko price ("1 SOL = $187.42 · Price data by CoinGecko"), converts your dollar share to an exact amount rounded up to the token's decimals, refreshes the quote every 60 s, and sends it with Mobile Wallet Adapter plus a verifiable memo. |
-| **Pot value card**     | The pot in USD: credited at the dollar value each member paid, what it is worth now at live prices, and each member's contribution by token. Every payment's quoted price is cross-checked against CoinGecko's price history (✓ or ⚠).                                                                       |
-| **Prices**             | Live USD prices and 7-day sparklines for BTC, ETH, LTC, SOL, SKR, USDC and USDT. Litecoin and native BTC/ETH are watch-only (see [docs/TOKENS.md](./docs/TOKENS.md)).                                                                                                                                        |
-| **Wallet**             | SOL and every SPL / Token-2022 holding valued in USD, each with a 7-day CoinGecko sparkline. Long-tail tokens CoinGecko does not list are priced from GeckoTerminal onchain data.                                                                                                                            |
-| **Reminders**          | Local notifications (no Firebase): your share is due tomorrow, you collect today, a member paid ("Sam paid $20.00 in SOL"). A background task checks the chain about every 30 minutes.                                                                                                                       |
-| **Voice**              | _"How much is my wallet worth?"_, _"Price of litecoin"_, _"When is my circle payout?"_, _"Pay my circle in SOL"_, _"Send 0.1 SOL to Sam"_. Orbit answers out loud. Every payment opens the confirm screen before your wallet signs.                                                                          |
-| **Home-screen widget** | Wallet value, current Circle pot in USD (contributed / target · live value), SKR price with 24h change, your next Circle payment or payout, and a ◆ Seeker Genesis badge.                                                                                                                                    |
+|                        |                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Dollar Circles**     | A Circle is set in US dollars ("$20 a week"). Members collect in turn. No server, no smart contract: a Circle is defined by its invite (QR code or `orbit://join` link).                                                                                                                                                                                                                                     |
+| **Pay in any token**   | Pick USDC, USDT, SOL, cbBTC or whETH. Orbit quotes the live CoinGecko price ("1 SOL = $187.42 · Price data by CoinGecko"), converts your dollar share to an exact amount rounded up to the token's decimals, refreshes the quote every 60 s, and sends it with Mobile Wallet Adapter plus a verifiable memo.                                                                                                 |
+| **Pot value card**     | The pot in USD: credited at the dollar value each member paid, what it is worth now at live prices, and each member's contribution by token. Every payment's quoted price is cross-checked against CoinGecko's price history (✓ or ⚠).                                                                                                                                                                       |
+| **Prices**             | Live USD prices and 7-day sparklines for BTC, ETH, LTC, SOL, SKR, USDC and USDT. Litecoin and native BTC/ETH are watch-only (see [docs/TOKENS.md](./docs/TOKENS.md)).                                                                                                                                                                                                                                        |
+| **Wallet**             | SOL and every SPL / Token-2022 holding valued in USD, each with a 7-day CoinGecko sparkline. Long-tail tokens CoinGecko does not list are priced from GeckoTerminal onchain data.                                                                                                                                                                                                                            |
+| **Reminders**          | Local notifications (no Firebase): your share is due tomorrow, you collect today, a member paid ("Sam paid $20.00 in SOL"). A background task checks the chain about every 30 minutes.                                                                                                                                                                                                                       |
+| **Voice assistant**    | A real AI assistant (Llama 3.3 70B on Cloudflare Workers AI) with CoinGecko tools: price, 24h high/low, market cap and weekly performance of **any** coin, what's trending, your wallet value and your Circles. It remembers the conversation on your phone (Clear chat anytime) and answers in a natural voice (Deepgram Aura). Payments it starts always open the confirm screen before your wallet signs. |
+| **Home-screen widget** | Wallet value, current Circle pot in USD (contributed / target · live value), SKR price with 24h change, your next Circle payment or payout, and a ◆ Seeker Genesis badge.                                                                                                                                                                                                                                    |
 
 Tabs: **Home · Circles · Wallet · Voice · Settings**, plus **Prices** (from Home and Wallet).
 
@@ -105,7 +105,7 @@ npm start               # http://localhost:8787/health
 
 Deploy for free, either way:
 
-- **Cloudflare Workers:** `cd proxy && npx wrangler deploy`, then `npx wrangler secret put COINGECKO_API_KEY`.
+- **Cloudflare Workers:** `cd proxy && npx wrangler deploy`, then `npx wrangler secret put COINGECKO_API_KEY`. `wrangler.toml` already binds Workers AI (`[ai] binding = "AI"`) for the assistant and its voice; nothing else to set.
 - **Render (free plan):** New → Blueprint → pick this repo. `render.yaml` creates `orbit-proxy`; set `COINGECKO_API_KEY` in the dashboard.
 
 `COINGECKO_PLAN=demo` uses `https://api.coingecko.com/api/v3` with header `x-cg-demo-api-key`. `COINGECKO_PLAN=pro` uses `https://pro-api.coingecko.com/api/v3` with header `x-cg-pro-api-key`.
@@ -133,13 +133,31 @@ CoinGecko prices are the core of Orbit: a Circle is set in dollars, and every co
 | `GET /coins/markets?vs_currency=usd&ids=…&sparkline=true&price_change_percentage=24h`                            | Prices watch view: BTC, ETH, LTC, SOL, SKR, USDC, USDT with 24h change and 7-day sparklines                                                             | Prices                               |
 | `GET /simple/token_price/solana?contract_addresses=…&vs_currencies=usd`                                          | Price any other SPL token in the wallet by mint                                                                                                         | Wallet                               |
 | `GET /onchain/simple/networks/solana/token_price/{mints}`                                                        | GeckoTerminal onchain USD price for long-tail tokens CoinGecko does not list                                                                            | Wallet                               |
-| `GET /search?query=…`                                                                                            | Resolve a spoken token name ("price of bonk") to a CoinGecko id                                                                                         | Voice                                |
+| `GET /search?query=…`                                                                                            | Resolve any coin name or symbol ("price of pepe") to a CoinGecko id (AI tool `coin_search`, and inside `coin_price` / `price_history`)                  | Voice (AI tools + offline parser)    |
+| `GET /coins/markets?vs_currency=usd&ids=…&price_change_percentage=24h,7d`                                        | AI tool `coin_price`: price, 24h/7d change, 24h high/low, market cap and rank for up to 5 coins                                                         | Voice                                |
+| `GET /search/trending`                                                                                           | AI tool `trending_coins`: "what's trending on CoinGecko?"                                                                                               | Voice                                |
+| `GET /coins/{id}/market_chart?vs_currency=usd&days=N`                                                            | AI tool `price_history`: "how did SOL do this week?" (start/end, change, high, low)                                                                     | Voice                                |
 | `GET /ping`                                                                                                      | Proxy health test                                                                                                                                       | Settings                             |
 | `GET /coins/{id}` (build time, not in the app)                                                                   | `detail_platforms.solana` verified every mint and decimals before hard-coding ([docs/TOKENS.md](./docs/TOKENS.md))                                      | `lib/tokens.ts`                      |
+
+The AI assistant's CoinGecko tools run **inside the proxy**, through the same allowlist and cache as the app's own calls, so a chat turn costs at most a few cached CoinGecko requests and stays inside the Demo plan limits. Any reply that quotes a price shows **"Price data by CoinGecko"** under the chat bubble.
 
 **Everything is in US dollars.** Circle shares, pot values, wallet value and prices all use CoinGecko's `usd` field.
 
 **Attribution:** every screen and the widget that shows CoinGecko data displays **"Price data by CoinGecko"** linking to `https://www.coingecko.com?utm_source=orbit&utm_medium=referral`; the confirm screen shows it right next to the quote ("1 SOL = $187.42 · Price data by CoinGecko"); onchain prices also credit GeckoTerminal.
+
+## How AI is used
+
+All AI runs on **Cloudflare Workers AI** through the same free Worker as the CoinGecko proxy (`[ai] binding = "AI"` in `proxy/wrangler.toml`, free daily allocation of 10,000 neurons). The app holds no AI key.
+
+| Route              | Model                                      | What it does                                                                                                                                                                                                                                                                                                                                              |
+| ------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /ai/chat`    | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | The app sends the last 20 chat turns (stored on the phone with AsyncStorage, so Orbit remembers across sessions) and a compact snapshot: wallet connected, short address, network, balances and USD value, Circles with next payout and due dates, live prices of the payable tokens, contact names. The model answers in plain words and can call tools. |
+| `GET/POST /ai/tts` | `@cf/deepgram/aura-1`                      | Turns the reply into natural speech (MP3) that the app streams with `expo-audio`. Toggle **Spoken replies** in Settings. If speech fails the reply stays text (no robotic fallback voice).                                                                                                                                                                |
+
+**Tools the model can call:** `coin_price`, `coin_search`, `trending_coins`, `price_history` (CoinGecko, executed in the Worker) and two app actions, `pay_circle` and `send_token`. App actions are returned to the phone, validated, turned into the same intents the offline parser produces, and always open the **confirm screen**; the wallet signs only after you approve. The model can never sign or send anything.
+
+**Limits:** request body ≤ 24 KB, history ≤ 20 turns × 1,200 characters, context ≤ 6 KB, speech ≤ 600 characters, per-IP rate limits (12 chats and 20 speech requests a minute). If the AI is unreachable (offline, quota used up, timeout) the app falls back to its on-device rule-based parser and marks the answer "Offline mode".
 
 ## How Solana Mobile is used
 
@@ -147,7 +165,7 @@ CoinGecko prices are the core of Orbit: a Circle is set in dollars, and every co
 - **Multi-token payments on Solana**: the token registry gates tokens per network (devnet: SOL + USDC; mainnet: USDC, USDT, SOL, cbBTC, whETH). All SPL mints are classic SPL Token accounts verified on mainnet RPC.
 - **Seeker Genesis Token**: on mainnet Orbit reads the wallet's Token-2022 accounts and marks a mint as an SGT only when its `TokenGroupMember.group` **and** `MetadataPointer.metadataAddress` both equal `GT22s89nU4iWFkNXj1Bw6uYhJJWDRPpShHt4Bk8f99Te` and the balance is non-zero. The badge is cosmetic; Orbit gates nothing on it (Solana Mobile recommends server-side checks for anything that grants rewards).
 - **SKR**: mint `SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3`, CoinGecko id `seeker`, shown on Home, Prices and the widget.
-- **Native Android**: Expo / React Native (no webview), home-screen widget with the Circle pot in USD, local notifications, background task, camera QR scanning, on-device speech recognition and text-to-speech, SVG sparklines.
+- **Native Android**: Expo / React Native (no webview), home-screen widget with the Circle pot in USD, local notifications, background task, camera QR scanning, on-device speech recognition, natural text-to-speech from Workers AI, SVG sparklines.
 
 ### Supported tokens
 
@@ -166,14 +184,14 @@ CoinGecko prices are the core of Orbit: a Circle is set in dollars, and every co
 ## Test it on devnet (all free)
 
 1. Install a wallet: on Seeker use the built-in wallet; on any Android phone or emulator install **Fake Wallet** (from the [Mobile Wallet Adapter repo](https://github.com/solana-mobile/mobile-wallet-adapter), `android/fakewallet`).
-2. Install the Orbit APK, open **Settings** and make sure **Network = Devnet** (default).
+2. Install the Orbit APK, open **Settings** and make sure **Network = Devnet** (default). Using **Phantom**? Its network must match: Settings → Developer Settings → **Testnet Mode** on → **Solana Devnet** ([Phantom docs](https://docs.phantom.com/developer-powertools/testnet-mode)); otherwise Phantom opens and shows nothing. Orbit times out after 60 s with this hint.
 3. **Wallet → Connect wallet**. Copy your address.
 4. Get free devnet SOL at **https://faucet.solana.com** (pays fees, and you can pay a share in SOL).
 5. Optional: get free devnet USDC at **https://faucet.circle.com** (choose _Solana Devnet_). Orbit's devnet USDC mint is `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU`.
 6. **Circles → New Circle**: name it, share e.g. `$1`, first round = today, add a second wallet (a second Fake Wallet account or a friend's address). Create.
 7. On the second phone (or after switching accounts) scan the QR from the Circle screen, tap **Add Circle**, then **Pay your $1.00 share**. Pick **SOL**: the screen shows "1 SOL = $… · Price data by CoinGecko", the exact SOL amount, a 60 s countdown and the memo. Approve in the wallet.
 8. Back on the first phone, pull to refresh: the member shows ✓ "$1.00 in SOL", and the **Pot value** card shows the pot in USD, what it is worth now, the SOL line and "✓ matches CoinGecko". Add the **Orbit widget**: it shows the pot in USD.
-9. Voice tab: try _"pay my circle in USDC"_ and _"price of litecoin"_. Open **Prices** from Home to see BTC, ETH and LTC with 7-day sparklines.
+9. Voice tab: try _"pay my circle in USDC"_, _"what's trending on CoinGecko?"_ and _"how did bonk do this week?"_. Open **Prices** from Home to see BTC, ETH and LTC with 7-day sparklines.
 
 On **mainnet** (Settings → Network) the token chips add USDT, cbBTC and whETH.
 
@@ -182,9 +200,11 @@ On **mainnet** (Settings → Network) the token chips add USDT, cbBTC and whETH.
 ## Tests
 
 ```bash
-npm test              # jest (100 tests): token registry, quotes (rounding, expiry), v2 memos, multi-token payment verification,
-                      #   USD pot ledger + price cross-check, sparklines, round math, invites, intents, pricing, genesis, reminders
-npm run proxy:test    # node --test (14 tests): allowlist incl. the pay-flow calls, demo/pro upstream, caching/TTL, errors, no key leakage
+npm test              # jest (113 tests): token registry, quotes (rounding, expiry), v2 memos, multi-token payment verification,
+                      #   USD pot ledger + price cross-check, sparklines, round math, invites, intents, pricing, genesis, reminders,
+                      #   AI action parsing + context snapshot, wallet error messages and timeouts
+npm run proxy:test    # node --test (27 tests): allowlist incl. the pay-flow calls, demo/pro upstream, caching/TTL, errors, no key leakage,
+                      #   /ai/chat with a mocked Workers AI binding (CoinGecko tools, app actions, limits, rate limit), /ai/tts
 npm run typecheck
 npm run lint:check
 ```

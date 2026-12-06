@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Circle } from '@/lib/circle/types'
 import { DEFAULT_NETWORK, DEFAULT_PROXY_URL, NetworkId } from '@/lib/config'
+import { ChatMessage, HISTORY_KEPT } from '@/lib/ai'
 
 /** Only public data is stored: settings, Circles, public keys and labels. Never keys or seeds. */
 const K = {
@@ -11,6 +12,7 @@ const K = {
   wallet: 'orbit.wallet.v1',
   seen: 'orbit.seenPayments.v1',
   snapshot: 'orbit.widgetSnapshot.v2',
+  chat: 'orbit.chat.v1',
 }
 
 /** All values are shown in US dollars, so there is no currency setting. */
@@ -18,12 +20,15 @@ export interface Settings {
   network: NetworkId
   proxyUrl: string
   notifications: boolean
+  /** Read assistant replies aloud with the natural voice from the proxy (Workers AI). */
+  voiceReplies: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   network: DEFAULT_NETWORK,
   proxyUrl: DEFAULT_PROXY_URL,
   notifications: true,
+  voiceReplies: true,
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -42,6 +47,7 @@ export const loadSettings = async (): Promise<Settings> => {
     network: stored.network === 'mainnet' || stored.network === 'devnet' ? stored.network : DEFAULT_SETTINGS.network,
     proxyUrl: typeof stored.proxyUrl === 'string' && stored.proxyUrl ? stored.proxyUrl : DEFAULT_SETTINGS.proxyUrl,
     notifications: typeof stored.notifications === 'boolean' ? stored.notifications : DEFAULT_SETTINGS.notifications,
+    voiceReplies: typeof stored.voiceReplies === 'boolean' ? stored.voiceReplies : DEFAULT_SETTINGS.voiceReplies,
   }
 }
 export const saveSettings = (s: Settings) => writeJson(K.settings, s)
@@ -89,3 +95,8 @@ export interface WidgetSnapshot {
 }
 export const loadSnapshot = () => readJson<WidgetSnapshot | null>(K.snapshot, null)
 export const saveSnapshot = (s: WidgetSnapshot) => writeJson(K.snapshot, s)
+
+/** Assistant conversation (its memory across sessions). Stays on this phone; cleared from the Voice tab. */
+export const loadChat = () => readJson<ChatMessage[]>(K.chat, [])
+export const saveChat = (messages: ChatMessage[]) => writeJson(K.chat, messages.slice(-HISTORY_KEPT))
+export const clearChat = () => AsyncStorage.removeItem(K.chat)

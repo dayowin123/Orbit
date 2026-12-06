@@ -2,6 +2,7 @@
   "expo": {
     "name": "Orbit",
     "slug": "orbit",
+    "owner": "bromo981",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -107,6 +108,11 @@
       "reactCompiler": true,
       "typedRoutes": true
     },
-    "description": "Dollar savings Circles you can pay in USDC, USDT, SOL, BTC or ETH on Solana, priced live by CoinGecko. Voice payments and a home-screen widget for Solana Seeker."
+    "description": "Dollar savings Circles you can pay in USDC, USDT, SOL, BTC or ETH on Solana, priced live by CoinGecko. Voice payments and a home-screen widget for Solana Seeker.",
+    "extra": {
+      "eas": {
+        "projectId": "cd8760e4-ab39-48b1-b6be-e7421101de0e"
+      }
+    }
   }
 }

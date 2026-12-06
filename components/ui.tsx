@@ -109,7 +109,9 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
       onPress={onPress}
       style={[styles.chip, active && { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
     >
-      <Text style={[styles.text, { fontSize: 14 }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.text, { fontSize: 14 }]}>
+        {label}
+      </Text>
     </Pressable>
   )
 }
@@ -179,7 +181,11 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  // alignSelf/flexGrow keep chips pill-sized inside horizontal ScrollViews (which stretch children by default)
   chip: {
+    alignSelf: 'center',
+    flexGrow: 0,
+    flexShrink: 0,
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 999,

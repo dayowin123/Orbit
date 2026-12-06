@@ -5,6 +5,18 @@
  * - Responses are cached in memory for a short TTL to stay inside free-plan limits.
  */
 
+import {
+  chatTurn,
+  CHAT_MODEL,
+  createRateLimiter,
+  DEFAULT_VOICE,
+  LIMITS,
+  sanitizeContext,
+  sanitizeMessages,
+  ttsAudio,
+  TTS_VOICES,
+} from './ai.mjs'
+
 export const ROUTES = [
   { pattern: /^\/ping$/, params: [], ttl: 30 },
   {
@@ -29,6 +41,8 @@ export const ROUTES = [
   },
   { pattern: /^\/simple\/supported_vs_currencies$/, params: [], ttl: 86400 },
   { pattern: /^\/search$/, params: ['query'], required: ['query'], ttl: 600 },
+  // Trending coins for the AI assistant ("what's trending?")
+  { pattern: /^\/search\/trending$/, params: [], ttl: 300 },
   {
     pattern: /^\/coins\/markets$/,
     params: ['vs_currency', 'ids', 'category', 'order', 'per_page', 'page', 'sparkline', 'price_change_percentage'],
@@ -117,7 +131,7 @@ export function createCache(maxEntries = 500) {
 
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
   'access-control-allow-headers': 'content-type',
 }
 
@@ -139,10 +153,17 @@ export async function handle(request, env, deps = {}) {
   const cache = deps.cache ?? defaultCache
   const now = deps.now ?? Date.now
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-  if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
   const url = new URL(request.url)
+  if (url.pathname === '/ai/chat' || url.pathname === '/ai/tts') return handleAi(request, url, env, deps)
+  if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
   if (url.pathname === '/' || url.pathname === '/health') {
-    return json(200, { ok: true, service: 'orbit-coingecko-proxy', plan: String(env.COINGECKO_PLAN || 'demo'), hasKey: Boolean((env.COINGECKO_API_KEY || '').trim()), keyLen: (env.COINGECKO_API_KEY || '').trim().length })
+    return json(200, {
+      ok: true,
+      service: 'orbit-coingecko-proxy',
+      plan: String(env.COINGECKO_PLAN || 'demo'),
+      hasKey: Boolean((env.COINGECKO_API_KEY || '').trim()),
+      ai: Boolean(env.AI),
+    })
   }
   const v = validateRequest(url.pathname, url.searchParams)
   if (!v.ok) return json(v.status, { error: v.error })
@@ -178,3 +199,79 @@ export async function handle(request, env, deps = {}) {
 }
 
 const defaultCache = createCache()
+const defaultChatLimiter = createRateLimiter(LIMITS.chatPerMinute)
+const defaultTtsLimiter = createRateLimiter(LIMITS.ttsPerMinute)
+
+async function readJsonBody(request) {
+  const declared = Number(request.headers.get('content-length') || 0)
+  if (declared > LIMITS.maxBodyBytes) return { ok: false, status: 413, error: 'Request too large' }
+  const text = await request.text()
+  if (text.length > LIMITS.maxBodyBytes) return { ok: false, status: 413, error: 'Request too large' }
+  try {
+    return { ok: true, body: JSON.parse(text || '{}') }
+  } catch {
+    return { ok: false, status: 400, error: 'Body must be JSON' }
+  }
+}
+
+/** /ai/chat and /ai/tts. Needs the Workers AI binding (wrangler.toml: [ai] binding = "AI"). */
+async function handleAi(request, url, env, deps) {
+  const now = deps.now ?? Date.now
+  if (!env.AI) return json(503, { error: 'AI is not configured on this proxy' })
+  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'anon'
+  const isTts = url.pathname === '/ai/tts'
+  const limiter = isTts ? (deps.ttsLimiter ?? defaultTtsLimiter) : (deps.chatLimiter ?? defaultChatLimiter)
+
+  if (isTts) {
+    let text
+    let voice
+    if (request.method === 'GET') {
+      text = url.searchParams.get('text')
+      voice = url.searchParams.get('voice')
+    } else if (request.method === 'POST') {
+      const b = await readJsonBody(request)
+      if (!b.ok) return json(b.status, { error: b.error })
+      text = b.body.text
+      voice = b.body.voice
+    } else return json(405, { error: 'Method not allowed' })
+    text = typeof text === 'string' ? text.trim() : ''
+    if (!text) return json(400, { error: 'Missing text' })
+    if (text.length > LIMITS.maxTtsChars)
+      return json(413, { error: `Text longer than ${LIMITS.maxTtsChars} characters` })
+    const speaker = TTS_VOICES.includes(voice) ? voice : DEFAULT_VOICE
+    const rl = limiter.check(ip, now())
+    if (!rl.ok) return json(429, { error: 'Too many requests, slow down' }, { 'retry-after': String(rl.retryAfter) })
+    try {
+      const audio = await ttsAudio(env.AI, text, speaker)
+      return new Response(audio.body, {
+        status: 200,
+        headers: { 'content-type': audio.type, 'cache-control': 'public, max-age=86400', ...CORS },
+      })
+    } catch {
+      return json(502, { error: 'Text to speech is unavailable right now' })
+    }
+  }
+
+  if (request.method !== 'POST') return json(405, { error: 'Method not allowed' })
+  const b = await readJsonBody(request)
+  if (!b.ok) return json(b.status, { error: b.error })
+  const m = sanitizeMessages(b.body.messages)
+  if (!m.ok) return json(400, { error: m.error })
+  const c = sanitizeContext(b.body.context)
+  if (!c.ok) return json(413, { error: c.error })
+  const rl = limiter.check(ip, now())
+  if (!rl.ok) return json(429, { error: 'Too many requests, slow down' }, { 'retry-after': String(rl.retryAfter) })
+
+  // CoinGecko tools reuse this proxy's allowlist, key handling and cache.
+  const cg = async (pathWithQuery) => {
+    const res = await handle(new Request(`https://internal/api/v3${pathWithQuery}`), env, deps)
+    if (!res.ok) throw new Error(`CoinGecko ${res.status}`)
+    return res.json()
+  }
+  try {
+    const out = await chatTurn({ ai: env.AI, cg, messages: m.messages, contextJson: c.json, now: new Date(now()) })
+    return json(200, { ...out, model: CHAT_MODEL })
+  } catch {
+    return json(502, { error: 'The assistant is unavailable right now' })
+  }
+}

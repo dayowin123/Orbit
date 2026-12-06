@@ -1,13 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import * as Speech from 'expo-speech'
 import { Body, Button, Card, Chip, ErrorText, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { colors } from '@/constants/theme'
 import { ConnectCard } from '@/components/connect-card'
 import { useSettings } from '@/components/settings-provider'
 import { useCirclePayments, useCircles, useLabels, useMarket, useQuote, useWalletAddress } from '@/services/hooks'
 import { TransferRequest, useTokenTransfer } from '@/services/pay'
+import { speak } from '@/services/tts'
 import { recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
 import { buildMemo } from '@/lib/memo'
 import { isValidAddress, shortAddress } from '@/lib/address'
@@ -52,6 +52,9 @@ export default function ConfirmScreen() {
 function Contribute({ p, me }: { p: Params; me: string }) {
   const router = useRouter()
   const { settings } = useSettings()
+  const say = (text: string) => {
+    if (settings.voiceReplies) speak(settings.proxyUrl, text).catch(() => false)
+  }
   const { circles } = useCircles()
   const { labels } = useLabels()
   const transfer = useTokenTransfer()
@@ -118,12 +121,11 @@ function Contribute({ p, me }: { p: Params; me: string }) {
       const sig = await transfer(req)
       setSignature(sig)
       payments.refetch()
-      if (p.speak === '1')
-        Speech.speak(`Done. You paid your ${circle.amountUsd} dollar share in ${token} to ${recipientName}.`)
+      if (p.speak === '1') say(`Done. You paid your ${circle.amountUsd} dollar share in ${token} to ${recipientName}.`)
     } catch (e) {
       setLocked(null)
       setError(e)
-      if (p.speak === '1') Speech.speak('The payment did not go through.')
+      if (p.speak === '1') say('The payment did not go through.')
     } finally {
       setBusy(false)
     }
@@ -243,6 +245,9 @@ function Contribute({ p, me }: { p: Params; me: string }) {
 function Send({ p }: { p: Params }) {
   const router = useRouter()
   const { settings } = useSettings()
+  const say = (text: string) => {
+    if (settings.voiceReplies) speak(settings.proxyUrl, text).catch(() => false)
+  }
   const { labels } = useLabels()
   const transfer = useTokenTransfer()
   const market = useMarket()
@@ -321,10 +326,10 @@ function Send({ p }: { p: Params }) {
                   amountRaw: toBaseUnits(amount, dep.decimals),
                 })
                 setSignature(sig)
-                if (p.speak === '1') Speech.speak(`Done. You sent ${amount} ${symbol} to ${recipientName}.`)
+                if (p.speak === '1') say(`Done. You sent ${amount} ${symbol} to ${recipientName}.`)
               } catch (e) {
                 setError(e)
-                if (p.speak === '1') Speech.speak('The payment did not go through.')
+                if (p.speak === '1') say('The payment did not go through.')
               } finally {
                 setBusy(false)
               }

@@ -1,7 +1,13 @@
+'use no memo'
+// The React Compiler (app.json experiments.reactCompiler) turns components into hook-using
+// functions. react-native-android-widget calls widget components as plain functions outside
+// React, so a compiled widget throws "Invalid hook call" and the home-screen widget draws
+// nothing. This directive keeps the compiler away from this file.
 import React from 'react'
 import { FlexWidget, TextWidget } from 'react-native-android-widget'
 import type { WidgetSnapshot } from '@/services/storage'
 
+// Solid colours only: no transparency, so the widget is visible on any wallpaper or launcher.
 const BG = '#0B0F1A'
 const MUTED = '#8A94B2'
 const TEXT = '#F2F5FF'
@@ -9,6 +15,7 @@ const ACCENT = '#7C5CFF'
 
 /** Home-screen widget. Data comes from a cached snapshot so rendering never waits on the network. */
 export function OrbitWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
+  'use no memo'
   const s = snapshot
   const change = s?.skrChange
   const changeText = typeof change === 'number' ? ` ${change >= 0 ? '▲' : '▼'}${Math.abs(change).toFixed(1)}%` : ''
@@ -30,7 +37,7 @@ export function OrbitWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
         {s?.genesis ? (
           <TextWidget text="◆ Seeker Genesis" style={{ fontSize: 12, color: '#FBBF24' }} />
         ) : (
-          <TextWidget text=" " style={{ fontSize: 12 }} />
+          <TextWidget text=" " style={{ fontSize: 12, color: BG }} />
         )}
       </FlexWidget>
       <TextWidget
