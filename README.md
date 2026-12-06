@@ -89,7 +89,7 @@ npm run check                 # typecheck + lint + jest + proxy tests
 ### `.env.example`
 
 ```
-EXPO_PUBLIC_ORBIT_PROXY_URL=https://orbit-proxy.onrender.com
+EXPO_PUBLIC_ORBIT_PROXY_URL=https://orbit-coingecko-proxy.bromo981.workers.dev
 ```
 
 There is **no CoinGecko key in the app or the repo**. The key lives only in the proxy's environment. The proxy URL can also be changed at runtime in **Settings → Price proxy**.

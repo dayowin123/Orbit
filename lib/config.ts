@@ -44,7 +44,7 @@ export const KNOWN_MINT_IDS: Record<string, { id: string; symbol: string }> = {
 }
 
 /** Default proxy URL. Override in Settings or with EXPO_PUBLIC_ORBIT_PROXY_URL at build time. */
-export const DEFAULT_PROXY_URL = process.env.EXPO_PUBLIC_ORBIT_PROXY_URL || 'https://orbit-proxy.onrender.com'
+export const DEFAULT_PROXY_URL = process.env.EXPO_PUBLIC_ORBIT_PROXY_URL || 'https://orbit-coingecko-proxy.bromo981.workers.dev'
 
 export const COINGECKO_ATTRIBUTION = {
   text: 'Price data by CoinGecko',

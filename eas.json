@@ -13,7 +13,7 @@
       "distribution": "internal",
       "android": { "buildType": "apk" },
       "env": {
-        "EXPO_PUBLIC_ORBIT_PROXY_URL": "https://orbit-proxy.onrender.com"
+        "EXPO_PUBLIC_ORBIT_PROXY_URL": "https://orbit-coingecko-proxy.bromo981.workers.dev"
       }
     },
     "production": {
