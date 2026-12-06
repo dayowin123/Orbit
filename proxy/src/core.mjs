@@ -88,7 +88,7 @@ export function validateRequest(pathname, searchParams) {
 /** demo -> api.coingecko.com + x-cg-demo-api-key; pro -> pro-api.coingecko.com + x-cg-pro-api-key */
 export function upstreamFor(env) {
   const plan = String(env.COINGECKO_PLAN || 'demo').toLowerCase()
-  const key = env.COINGECKO_API_KEY || ''
+  const key = String(env.COINGECKO_API_KEY || '').trim()
   if (plan === 'pro') {
     return { base: 'https://pro-api.coingecko.com/api/v3', headers: key ? { 'x-cg-pro-api-key': key } : {} }
   }
@@ -142,7 +142,7 @@ export async function handle(request, env, deps = {}) {
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
   const url = new URL(request.url)
   if (url.pathname === '/' || url.pathname === '/health') {
-    return json(200, { ok: true, service: 'orbit-coingecko-proxy', plan: String(env.COINGECKO_PLAN || 'demo') })
+    return json(200, { ok: true, service: 'orbit-coingecko-proxy', plan: String(env.COINGECKO_PLAN || 'demo'), hasKey: Boolean((env.COINGECKO_API_KEY || '').trim()), keyLen: (env.COINGECKO_API_KEY || '').trim().length })
   }
   const v = validateRequest(url.pathname, url.searchParams)
   if (!v.ok) return json(v.status, { error: v.error })
