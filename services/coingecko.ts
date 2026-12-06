@@ -23,6 +23,11 @@ export interface MarketChart {
 export class CoinGeckoClient {
   constructor(private proxyUrl: string) {}
 
+  /** Raw GET through the proxy (for subclasses). */
+  protected raw<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+    return this.get<T>(path, params)
+  }
+
   private async get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     const qs = new URLSearchParams(params).toString()
     const base = this.proxyUrl.replace(/\/+$/, '')
@@ -57,6 +62,7 @@ export class CoinGeckoClient {
     return this.get<SimplePrice>('/simple/token_price/solana', {
       contract_addresses: [...new Set(mints)].slice(0, 50).join(','),
       vs_currencies: 'usd',
+      include_24hr_change: 'true',
     })
   }
 
@@ -88,6 +94,28 @@ export class CoinGeckoClient {
     return best ? { id: best.id, name: best.name, symbol: best.symbol.toUpperCase() } : null
   }
 
+  /** GeckoTerminal onchain price and 24h change for Solana mints (wallet long tail, token alerts). */
+  async onchainQuotes(mints: string[]): Promise<Record<string, OnchainQuote>> {
+    const res = await this.get<{
+      data?: {
+        attributes?: {
+          token_prices?: Record<string, string>
+          h24_price_change_percentage?: Record<string, string>
+        }
+      }
+    }>(`/onchain/simple/networks/solana/token_price/${[...new Set(mints)].slice(0, 30).join(',')}`, {
+      include_24hr_price_change: 'true',
+    })
+    const out: Record<string, OnchainQuote> = {}
+    const changes = res.data?.attributes?.h24_price_change_percentage ?? {}
+    for (const [k, v] of Object.entries(res.data?.attributes?.token_prices ?? {})) {
+      const n = Number(v)
+      const c = Number(changes[k])
+      if (Number.isFinite(n)) out[k] = { usd: n, change24hPct: changes[k] != null && Number.isFinite(c) ? c : null }
+    }
+    return out
+  }
+
   /** GeckoTerminal onchain price (USD) for long-tail Solana tokens CoinGecko does not list. */
   async onchainPrices(mints: string[]): Promise<Record<string, number>> {
     const res = await this.get<{ data?: { attributes?: { token_prices?: Record<string, string> } } }>(
@@ -115,4 +143,101 @@ export const SYMBOL_TO_ID: Record<string, string> = {
   WHETH: 'ethereum-wormhole',
   BONK: 'bonk',
   JUP: 'jupiter-exchange-solana',
+}
+
+export interface OnchainQuote {
+  usd: number
+  change24hPct: number | null
+}
+
+export interface SearchCoin {
+  id: string
+  name: string
+  symbol: string
+  market_cap_rank: number | null
+  thumb?: string
+}
+
+export interface TrendingCoin {
+  id: string
+  name: string
+  symbol: string
+  thumb?: string
+  market_cap_rank: number | null
+  priceUsd: number | null
+  change24hPct: number | null
+}
+
+export interface CoinMarket extends MarketRow {
+  market_cap?: number | null
+  high_24h?: number | null
+  low_24h?: number | null
+  total_volume?: number | null
+  price_change_percentage_7d_in_currency?: number | null
+}
+
+/** CoinGecko calls for Discover, coin pages, alerts and Scan before you buy (all through the proxy). */
+export class CoinGeckoDiscovery extends CoinGeckoClient {
+  /** /search: coins matching a name or symbol (Discover search, alerts). */
+  async searchCoins(query: string): Promise<SearchCoin[]> {
+    const res = await this.raw<{ coins?: SearchCoin[] }>('/search', { query: query.trim().slice(0, 60) })
+    return (res.coins ?? []).slice(0, 15)
+  }
+
+  /** /search/trending: coins trending on CoinGecko in the last 24h. */
+  async trending(): Promise<TrendingCoin[]> {
+    const res = await this.raw<{ coins?: { item: any }[] }>('/search/trending')
+    return (res.coins ?? []).map(({ item }) => ({
+      id: item.id,
+      name: item.name,
+      symbol: String(item.symbol ?? '').toUpperCase(),
+      thumb: item.thumb ?? item.small,
+      market_cap_rank: item.market_cap_rank ?? null,
+      priceUsd: typeof item.data?.price === 'number' ? item.data.price : null,
+      change24hPct:
+        typeof item.data?.price_change_percentage_24h?.usd === 'number'
+          ? item.data.price_change_percentage_24h.usd
+          : null,
+    }))
+  }
+
+  /** /coins/markets?category=…: a category's top coins by market cap (Solana ecosystem movers). */
+  categoryMarkets(category: string, perPage = 100): Promise<CoinMarket[]> {
+    return this.raw<CoinMarket[]>('/coins/markets', {
+      vs_currency: 'usd',
+      category,
+      order: 'market_cap_desc',
+      per_page: String(perPage),
+      page: '1',
+      price_change_percentage: '24h',
+    })
+  }
+
+  /** /coins/markets for one coin: price, 24h high/low, market cap, rank, 7d change (coin page). */
+  async coinMarket(id: string): Promise<CoinMarket | null> {
+    if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error('Invalid coin id')
+    const rows = await this.raw<CoinMarket[]>('/coins/markets', {
+      vs_currency: 'usd',
+      ids: id,
+      price_change_percentage: '24h,7d',
+    })
+    return rows[0] ?? null
+  }
+
+  /** /onchain/networks/solana/tokens/{addr}: price, FDV, market cap, liquidity, 24h volume. */
+  onchainToken(address: string): Promise<unknown> {
+    return this.raw(`/onchain/networks/solana/tokens/${address}`)
+  }
+  /** /onchain/networks/solana/tokens/{addr}/pools: top pools with age, volume and buys/sells. */
+  onchainPools(address: string): Promise<unknown> {
+    return this.raw(`/onchain/networks/solana/tokens/${address}/pools`, { page: '1' })
+  }
+  /** /onchain/networks/solana/tokens/{addr}/info: mint/freeze authority, GT score, holders. */
+  onchainInfo(address: string): Promise<unknown> {
+    return this.raw(`/onchain/networks/solana/tokens/${address}/info`)
+  }
+  /** /onchain/networks/solana/trending_pools: trending Solana pools (Discover). */
+  trendingPools(): Promise<unknown> {
+    return this.raw('/onchain/networks/solana/trending_pools', { page: '1' })
+  }
 }

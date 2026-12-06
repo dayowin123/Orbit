@@ -12,6 +12,8 @@ const BG = '#0B0F1A'
 const MUTED = '#8A94B2'
 const TEXT = '#F2F5FF'
 const ACCENT = '#7C5CFF'
+const GREEN = '#22C55E'
+const RED = '#F87171'
 
 /** Home-screen widget. Data comes from a cached snapshot so rendering never waits on the network. */
 export function OrbitWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
@@ -46,6 +48,14 @@ export function OrbitWidget({ snapshot }: { snapshot: WidgetSnapshot | null }) {
         maxLines={1}
         truncate="END"
       />
+      {s?.walletChange ? (
+        <TextWidget
+          text={s.walletChange}
+          style={{ fontSize: 12, color: s.walletUp === false ? RED : GREEN }}
+          maxLines={1}
+          truncate="END"
+        />
+      ) : null}
       <TextWidget text={`SKR ${s?.skrPrice ?? '—'}${changeText}`} style={{ fontSize: 13, color: TEXT }} />
       <TextWidget
         text={s?.potValue ?? 'No Circle pot yet'}

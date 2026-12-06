@@ -169,3 +169,26 @@ test('simple/price cache entry expires after 20 s', async () => {
   await handle(req(path), {}, deps)
   assert.equal(f.calls.length, 2)
 })
+
+test('allowlist accepts the CoinGecko discovery, alert and token-scan calls', () => {
+  const SKR = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
+  for (const p of [
+    '/api/v3/search/trending',
+    '/api/v3/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h',
+    `/api/v3/onchain/networks/solana/tokens/${SKR}?include=top_pools`,
+    `/api/v3/onchain/networks/solana/tokens/${SKR}/pools?page=1`,
+    `/api/v3/onchain/networks/solana/tokens/${SKR}/info`,
+    '/api/v3/onchain/networks/solana/trending_pools?include=base_token&page=1&duration=24h',
+    `/api/v3/onchain/simple/networks/solana/token_price/${SKR}?include_24hr_price_change=true`,
+    `/api/v3/simple/token_price/solana?contract_addresses=${SKR}&vs_currencies=usd&include_24hr_change=true`,
+  ]) {
+    const u = new URL('https://x' + p)
+    assert.equal(validateRequest(u.pathname, u.searchParams).ok, true, p)
+  }
+  assert.equal(
+    validateRequest(`/api/v3/onchain/networks/solana/tokens/${SKR}/holders`, new URLSearchParams()).status,
+    403,
+  )
+  assert.equal(validateRequest('/api/v3/onchain/networks/eth/trending_pools', new URLSearchParams()).status, 403)
+  assert.equal(ttlFor(`/onchain/networks/solana/tokens/${SKR}/info`), 300)
+})

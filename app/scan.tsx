@@ -5,8 +5,13 @@ import { StyleSheet, View } from 'react-native'
 import { Button, ErrorText, Field, H2, Muted, Screen } from '@/components/ui'
 import { deliverScan } from '@/services/scan-bus'
 import { encodeInvite, parseInviteUrl } from '@/lib/circle/invite'
+import { extractMint } from '@/lib/onchain'
 
-/** QR scanner for Circle invites (default) or wallet addresses (mode=address). */
+/**
+ * QR scanner for Circle invites (default), wallet addresses (mode=address), or Solana tokens
+ * (mode=token, "Scan before you buy"). In the default mode a token address that is not an
+ * invite also opens the token check.
+ */
 export default function ScanScreen() {
   const { mode } = useLocalSearchParams<{ mode?: string }>()
   const router = useRouter()
@@ -23,11 +28,23 @@ export default function ScanScreen() {
       router.back()
       return
     }
+    const mint = extractMint(data)
+    if (mode === 'token') {
+      if (!mint) return setError(new Error('That QR code does not contain a Solana token address.'))
+      handled.current = true
+      router.replace(`/token/${mint}`)
+      return
+    }
     try {
       const circle = parseInviteUrl(data)
       handled.current = true
       router.replace({ pathname: '/join', params: { v: '1', d: encodeInvite(circle) } })
     } catch (e) {
+      if (mint) {
+        handled.current = true
+        router.replace(`/token/${mint}`)
+        return
+      }
       setError(e)
     }
   }
@@ -52,7 +69,13 @@ export default function ScanScreen() {
       )}
       <ErrorText error={error} />
       <Field
-        label={mode === 'address' ? 'Or paste an address' : 'Or paste an invite link'}
+        label={
+          mode === 'address'
+            ? 'Or paste an address'
+            : mode === 'token'
+              ? 'Or paste a token address'
+              : 'Or paste an invite link or token address'
+        }
         value={manual}
         onChangeText={setManual}
         autoCapitalize="none"

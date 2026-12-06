@@ -59,3 +59,30 @@ export function formatTokenAmount(amount: number, symbol?: string): string {
   const s = amount.toLocaleString('en-US', { maximumFractionDigits: max })
   return symbol ? `${s} ${symbol}` : s
 }
+
+/**
+ * Wallet 24h change from CoinGecko 24h % changes: each holding's value 24 hours ago is
+ * value / (1 + change/100). Holdings without a price or change count as unchanged.
+ */
+export function portfolioChange24h(holdings: { valueUsd: number | null; change24hPct: number | null }[]): {
+  changeUsd: number
+  changePct: number | null
+} {
+  let now = 0
+  let before = 0
+  for (const h of holdings) {
+    if (h.valueUsd === null || !Number.isFinite(h.valueUsd)) continue
+    now += h.valueUsd
+    const c = h.change24hPct
+    before += c !== null && Number.isFinite(c) && c > -100 ? h.valueUsd / (1 + c / 100) : h.valueUsd
+  }
+  const changeUsd = now - before
+  return { changeUsd, changePct: before > 0 ? (changeUsd / before) * 100 : null }
+}
+
+/** "▲ $12.30 (1.2%)" style label for a USD change. */
+export function changeLabel(changeUsd: number, changePct: number | null): string {
+  const arrow = changeUsd >= 0 ? '▲' : '▼'
+  const pct = changePct !== null ? ` (${Math.abs(changePct).toFixed(2)}%)` : ''
+  return `${arrow} ${formatUsd(Math.abs(changeUsd))}${pct} 24h`
+}

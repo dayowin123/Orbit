@@ -61,7 +61,16 @@ export const ROUTES = [
     params: ['include_24hr_price_change'],
     ttl: 60,
   },
-  { pattern: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/, params: [], ttl: 120 },
+  { pattern: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}$/, params: ['include'], ttl: 60 },
+  // Scan before you buy: pools (liquidity, volume, buys/sells, age) and token info (authorities, GT score, holders)
+  {
+    pattern: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/pools$/,
+    params: ['include', 'page', 'sort'],
+    ttl: 60,
+  },
+  { pattern: /^\/onchain\/networks\/solana\/tokens\/[1-9A-HJ-NP-Za-km-z]{32,44}\/info$/, params: [], ttl: 300 },
+  // Discover: trending Solana pools
+  { pattern: /^\/onchain\/networks\/solana\/trending_pools$/, params: ['include', 'page', 'duration'], ttl: 120 },
 ]
 
 const MAX_IDS = 50

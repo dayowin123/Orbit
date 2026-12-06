@@ -4,18 +4,21 @@ import { fetchCirclePayments } from './solana'
 import { notifyNow } from './notifications'
 import { loadCircles, loadLabels, loadSeenPayments, loadWalletAddress, saveSeenPayments } from './storage'
 import { refreshWidget } from '@/widget/update'
+import { checkAlerts } from './alerts'
 import { formatUsd } from '@/lib/pricing'
 
 export const BACKGROUND_TASK = 'orbit-circle-watch'
 
 /**
  * Runs roughly every 30+ minutes (Android WorkManager decides). Checks each
- * Circle for new contributions, notifies "member paid", and refreshes the widget.
+ * Circle for new contributions, notifies "member paid", checks CoinGecko price
+ * alerts, and refreshes the widget.
  * Must be defined at module scope, so this file is imported from index.js.
  */
 TaskManager.defineTask(BACKGROUND_TASK, async () => {
   try {
-    await checkNewPayments()
+    await checkNewPayments().catch(() => 0)
+    await checkAlerts().catch(() => 0)
     await refreshWidget()
     return BackgroundTask.BackgroundTaskResult.Success
   } catch {

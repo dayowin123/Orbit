@@ -1,7 +1,7 @@
-import { CoinGeckoClient } from './coingecko'
+import { CoinGeckoClient, OnchainQuote } from './coingecko'
 import { getConnection, getHoldings } from './solana'
 import { KNOWN_MINT_IDS, NetworkId, SKR_COINGECKO_ID } from '@/lib/config'
-import { portfolioUsd, SimplePrice, usdPrice } from '@/lib/pricing'
+import { portfolioChange24h, portfolioUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
 import { coingeckoIdsFor } from '@/lib/tokens'
 
 export interface PricedHolding {
@@ -12,12 +12,17 @@ export interface PricedHolding {
   /** USD price per token. */
   priceUsd: number | null
   valueUsd: number | null
+  /** CoinGecko 24h % change (GeckoTerminal for onchain-priced tokens). */
+  change24hPct: number | null
   source: 'coingecko' | 'geckoterminal' | null
 }
 
 export interface Portfolio {
   holdings: PricedHolding[]
   totalUsd: number
+  /** Wallet value change over 24h, from CoinGecko 24h changes. */
+  change24hUsd: number
+  change24hPct: number | null
   prices: SimplePrice
   usedOnchain: boolean
 }
@@ -47,9 +52,10 @@ export async function loadPortfolio(owner: string, network: NetworkId, proxyUrl:
     for (const [mint, row] of Object.entries(byMint)) prices[`mint:${mint}`] = row as any
     const missing = unknown.filter((m) => !prices[`mint:${m}`] && !prices[`mint:${m.toLowerCase()}`])
     if (missing.length) {
-      const onchain = await cg.onchainPrices(missing).catch(() => ({}) as Record<string, number>)
-      for (const [mint, usd] of Object.entries(onchain)) {
-        prices[`mint:${mint}`] = { usd }
+      const onchain = await cg.onchainQuotes(missing).catch(() => ({}) as Record<string, OnchainQuote>)
+      for (const [mint, q] of Object.entries(onchain)) {
+        prices[`mint:${mint}`] =
+          q.change24hPct !== null ? { usd: q.usd, usd_24h_change: q.change24hPct } : { usd: q.usd }
         onchainMints.add(mint)
       }
     }
@@ -63,6 +69,7 @@ export async function loadPortfolio(owner: string, network: NetworkId, proxyUrl:
       coinId: 'solana',
       priceUsd: usdPrice(prices, 'solana'),
       valueUsd: null,
+      change24hPct: usd24hChange(prices, 'solana'),
       source: 'coingecko',
     },
   ]
@@ -80,6 +87,7 @@ export async function loadPortfolio(owner: string, network: NetworkId, proxyUrl:
       coinId,
       priceUsd: p,
       valueUsd: null,
+      change24hPct: coinId ? usd24hChange(prices, coinId) : null,
       source: p !== null ? (onchainMints.has(t.mint) ? 'geckoterminal' : 'coingecko') : null,
     })
   }
@@ -88,5 +96,13 @@ export async function loadPortfolio(owner: string, network: NetworkId, proxyUrl:
     prices,
     holdings.map((h) => ({ coinId: h.coinId, amount: h.amount })),
   )
-  return { holdings, totalUsd, prices, usedOnchain: onchainMints.size > 0 }
+  const change = portfolioChange24h(holdings)
+  return {
+    holdings,
+    totalUsd,
+    change24hUsd: change.changeUsd,
+    change24hPct: change.changePct,
+    prices,
+    usedOnchain: onchainMints.size > 0,
+  }
 }

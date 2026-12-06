@@ -7,7 +7,7 @@ import { colors } from '@/constants/theme'
 import { useCircles, useGenesis, useMarket, usePortfolio, useWalletAddress } from '@/services/hooks'
 import { useSettings } from '@/components/settings-provider'
 import { daysUntil, nextCircleEvent } from '@/lib/circle/rounds'
-import { formatUsd, usd24hChange, usdPrice } from '@/lib/pricing'
+import { changeLabel, formatUsd, usd24hChange, usdPrice } from '@/lib/pricing'
 import { SKR_COINGECKO_ID } from '@/lib/config'
 import { tokensFor } from '@/lib/tokens'
 import { priceLabel } from '@/lib/quote'
@@ -57,6 +57,11 @@ export default function HomeScreen() {
               Wallet value · {shortAddress(address)} · {settings.network}
             </Muted>
             <H1>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}</H1>
+            {portfolio.data && portfolio.data.totalUsd > 0 ? (
+              <Body style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red }}>
+                {changeLabel(portfolio.data.change24hUsd, portfolio.data.change24hPct)}
+              </Body>
+            ) : null}
             {settings.network === 'devnet' ? (
               <Muted>Devnet: test SOL and USDC are valued at real CoinGecko prices for testing.</Muted>
             ) : null}
@@ -136,6 +141,7 @@ export default function HomeScreen() {
             <Button title="Scan invite" variant="secondary" onPress={() => router.push('/scan')} />
           </View>
         </Row>
+        <Button title="✦  Discover coins & check tokens" variant="secondary" onPress={() => router.push('/discover')} />
         <Attribution />
       </ScrollView>
     </SafeAreaView>

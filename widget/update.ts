@@ -15,7 +15,7 @@ import { CoinGeckoClient } from '@/services/coingecko'
 import { currentRound, nextCircleEvent, potUsd } from '@/lib/circle/rounds'
 import { potSummary } from '@/lib/circle/ledger'
 import { Circle } from '@/lib/circle/types'
-import { formatUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
+import { changeLabel, formatUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
 import { SKR_COINGECKO_ID } from '@/lib/config'
 import { coingeckoIdsFor } from '@/lib/tokens'
 
@@ -71,6 +71,8 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
     try {
       const pf = await loadPortfolio(address, settings.network, settings.proxyUrl)
       snap.walletValue = formatUsd(pf.totalUsd)
+      snap.walletChange = pf.totalUsd > 0 ? changeLabel(pf.change24hUsd, pf.change24hPct) : null
+      snap.walletUp = pf.change24hUsd >= 0
     } catch {}
     const ev = nextCircleEvent(circles, address)
     snap.nextEvent = ev

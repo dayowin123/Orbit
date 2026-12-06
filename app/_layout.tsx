@@ -8,6 +8,7 @@ import { colors } from '@/constants/theme'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
 import { registerBackgroundTask } from '@/services/background'
+import { checkAlerts } from '@/services/alerts'
 import { refreshWidget } from '@/widget/update'
 import { useSettings } from '@/components/settings-provider'
 
@@ -29,6 +30,8 @@ export default function RootLayout() {
         <Stack.Screen name="confirm" options={{ title: 'Confirm payment', presentation: 'modal' }} />
         <Stack.Screen name="scan" options={{ title: 'Scan QR' }} />
         <Stack.Screen name="prices" options={{ title: 'Prices' }} />
+        <Stack.Screen name="coin/[id]" options={{ title: 'Coin' }} />
+        <Stack.Screen name="token/[address]" options={{ title: 'Token check' }} />
       </Stack>
       <StatusBar style="light" />
     </AppProviders>
@@ -45,9 +48,15 @@ function Boot() {
 
   useEffect(() => {
     registerBackgroundTask().catch(() => {})
+    // Price alerts are also checked every time Orbit opens (the background task covers the rest).
+    checkAlerts().catch(() => {})
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
       const url = r.notification.request.content.data?.url
-      if (typeof url === 'string' && url.startsWith('orbit://circle/')) router.push(`/circle/${url.split('/').pop()}`)
+      if (typeof url !== 'string') return
+      const tail = url.split('/').pop() ?? ''
+      if (url.startsWith('orbit://circle/')) router.push(`/circle/${tail}`)
+      else if (url.startsWith('orbit://coin/')) router.push(`/coin/${tail}`)
+      else if (url.startsWith('orbit://token/')) router.push(`/token/${tail}`)
     })
     return () => sub.remove()
   }, [router])

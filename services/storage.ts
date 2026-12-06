@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Circle } from '@/lib/circle/types'
 import { DEFAULT_NETWORK, DEFAULT_PROXY_URL, NetworkId } from '@/lib/config'
 import { ChatMessage, HISTORY_KEPT } from '@/lib/ai'
+import { MAX_ALERTS, PriceAlert } from '@/lib/alerts'
 
 /** Only public data is stored: settings, Circles, public keys and labels. Never keys or seeds. */
 const K = {
@@ -13,6 +14,7 @@ const K = {
   seen: 'orbit.seenPayments.v1',
   snapshot: 'orbit.widgetSnapshot.v2',
   chat: 'orbit.chat.v1',
+  alerts: 'orbit.alerts.v1',
 }
 
 /** All values are shown in US dollars, so there is no currency setting. */
@@ -92,6 +94,9 @@ export interface WidgetSnapshot {
   /** e.g. "Family pot $40.00 of $60.00 · now $40.62" */
   potValue: string | null
   genesis: boolean
+  /** e.g. "▲ $1.20 (0.8%) 24h" from CoinGecko 24h changes of the wallet's holdings. */
+  walletChange?: string | null
+  walletUp?: boolean | null
 }
 export const loadSnapshot = () => readJson<WidgetSnapshot | null>(K.snapshot, null)
 export const saveSnapshot = (s: WidgetSnapshot) => writeJson(K.snapshot, s)
@@ -100,3 +105,7 @@ export const saveSnapshot = (s: WidgetSnapshot) => writeJson(K.snapshot, s)
 export const loadChat = () => readJson<ChatMessage[]>(K.chat, [])
 export const saveChat = (messages: ChatMessage[]) => writeJson(K.chat, messages.slice(-HISTORY_KEPT))
 export const clearChat = () => AsyncStorage.removeItem(K.chat)
+
+/** Price alerts (any CoinGecko coin or Solana token). Stored on this phone only. */
+export const loadAlerts = () => readJson<PriceAlert[]>(K.alerts, [])
+export const saveAlerts = (alerts: PriceAlert[]) => writeJson(K.alerts, alerts.slice(-MAX_ALERTS))

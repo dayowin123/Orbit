@@ -8,7 +8,9 @@ Keeps the CoinGecko API key off the phone. The Orbit app calls `https://<proxy>/
 | `COINGECKO_PLAN`    | `demo` → `api.coingecko.com` + `x-cg-demo-api-key` · `pro` → `pro-api.coingecko.com` + `x-cg-pro-api-key` |
 | `PORT`              | Node only, default 8787                                                                                   |
 
-Allowlisted: `/ping`, `/simple/price`, `/simple/token_price/solana`, `/simple/supported_vs_currencies`, `/search`, `/search/trending`, `/coins/markets`, `/coins/{id}/market_chart`, `/onchain/simple/networks/solana/token_price/{mints}`, `/onchain/networks/solana/tokens/{mint}`. Everything else returns 403. Unknown query params return 400 (so nobody can inject a key param). Max 50 ids per call. Cache TTLs: `/simple/price` 20 s (Circle payment quotes expire after 60 s, so a quote is never priced from an old cache entry), `/coins/markets` 120 s, `/coins/{id}/market_chart` 300 s, `/search` 600 s, `/search/trending` 300 s.
+Allowlisted: `/ping`, `/simple/price`, `/simple/token_price/solana`, `/simple/supported_vs_currencies`, `/search`, `/search/trending`, `/coins/markets`, `/coins/{id}/market_chart`, `/onchain/simple/networks/solana/token_price/{mints}`, `/onchain/networks/solana/tokens/{mint}` (+ `/pools`, `/info`), `/onchain/networks/solana/trending_pools`. Everything else returns 403. Unknown query params return 400 (so nobody can inject a key param). Max 50 ids per call. Cache TTLs: `/simple/price` 20 s (Circle payment quotes expire after 60 s, so a quote is never priced from an old cache entry), `/coins/markets` 120 s, `/coins/{id}/market_chart` 300 s, `/search` 600 s, `/search/trending` 300 s, onchain token and pools 60 s, token info 300 s, trending pools 120 s.
+
+**Analyst (paid) key later:** set `COINGECKO_PLAN = "pro"` in `wrangler.toml` and update the `COINGECKO_API_KEY` secret; nothing changes in the app.
 
 ## AI routes (Cloudflare Workers AI)
 
