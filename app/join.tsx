@@ -2,7 +2,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Body, Button, Card, ErrorText, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
-import { useSettings } from '@/components/settings-provider'
+import { Avatar } from '@/components/avatar'
+import { useProfile } from '@/services/profile'
 import { upsertCircle } from '@/services/storage'
 import { decodeInvite } from '@/lib/circle/invite'
 import { potUsd, roundDueDate } from '@/lib/circle/rounds'
@@ -17,7 +18,7 @@ export default function JoinScreen() {
   const me = useWalletAddress()
   const { refresh } = useCircles()
   const { labels } = useLabels()
-  const { settings, update } = useSettings()
+  const profile = useProfile()
   const [saving, setSaving] = useState(false)
   const parsed = useMemo(() => {
     try {
@@ -49,22 +50,23 @@ export default function JoinScreen() {
         </Body>
         <Muted>
           Pay in{' '}
-          {tokensFor(c.network)
+          {tokensFor()
             .map((t) => t.symbol)
             .join(', ')}{' '}
           at the live CoinGecko price.
         </Muted>
-        <Muted>
-          Starts {roundDueDate(c, 1).toDateString()} on {c.network}
-        </Muted>
+        <Muted>Starts {roundDueDate(c, 1).toDateString()} · Solana mainnet</Muted>
       </Card>
       <Card>
         <H2>Payout order</H2>
         {c.members.map((m, i) => (
           <Row key={m}>
-            <Body>
-              {i + 1}. {m === me ? 'You' : (labels[m] ?? shortAddress(m))}
-            </Body>
+            <Row style={{ justifyContent: 'flex-start', gap: 8, flex: 1 }}>
+              {m === me ? <Avatar id={profile.avatar} size={22} /> : null}
+              <Body>
+                {i + 1}. {m === me ? 'You' : (labels[m] ?? shortAddress(m))}
+              </Body>
+            </Row>
             <Muted>
               {roundDueDate(c, i + 1)
                 .toDateString()
@@ -77,16 +79,12 @@ export default function JoinScreen() {
       {me && !isMember ? (
         <Muted>Your connected wallet is not in this Circle. You can still follow it, but you cannot contribute.</Muted>
       ) : null}
-      {settings.network !== c.network ? (
-        <Muted>This Circle is on {c.network}. Orbit will switch networks.</Muted>
-      ) : null}
       <Button
         title={isMember ? 'Add Circle' : 'Follow Circle'}
         loading={saving}
         onPress={async () => {
           setSaving(true)
           await upsertCircle(c)
-          if (settings.network !== c.network) await update({ network: c.network })
           refresh()
           router.replace(`/circle/${c.id}`)
         }}

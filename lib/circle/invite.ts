@@ -18,7 +18,8 @@ interface WireCircle {
   c: Cadence
   s: string
   p: string[]
-  w: 'devnet' | 'mainnet'
+  /** Cluster. Older invites may say 'devnet'; Orbit is mainnet-only now, so every invite opens on mainnet. */
+  w?: string
 }
 
 export function generateCircleId(random: () => number = Math.random): string {
@@ -48,7 +49,7 @@ export function validateCircle(c: Circle): string[] {
     if (seen.has(m)) errors.push(`Duplicate member: ${m}`)
     seen.add(m)
   }
-  if (c.network !== 'devnet' && c.network !== 'mainnet') errors.push('Network must be devnet or mainnet')
+  if (c.network !== 'mainnet') errors.push('Circles run on Solana mainnet')
   return errors
 }
 
@@ -82,7 +83,7 @@ export function decodeInvite(data: string): Circle {
     cadence: wire.c,
     startDate: String(wire.s ?? ''),
     members: Array.isArray(wire.p) ? wire.p.map(String) : [],
-    network: wire.w,
+    network: 'mainnet',
   }
   const errors = validateCircle(c)
   if (errors.length) throw new Error(`Invalid invite: ${errors.join('; ')}`)

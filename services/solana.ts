@@ -19,12 +19,54 @@ import { createMemoInstruction } from '@solana/spl-memo'
 import { Circle } from '@/lib/circle/types'
 import { currentRound, recipientForRound } from '@/lib/circle/rounds'
 import { CirclePayment, filterSignaturesByMemo, MinimalParsedTx, parseCirclePayments } from '@/lib/chain/payments'
-import { NETWORKS, NetworkId, SKR_MINT } from '@/lib/config'
+import { RPC_FALLBACK_URL, RPC_URL, SKR_MINT } from '@/lib/config'
 import { findGenesisMints } from '@/lib/genesis'
+import { makeRpcFetch } from '@/lib/rpc'
 
-const connections: Partial<Record<NetworkId, Connection>> = {}
-export function getConnection(network: NetworkId): Connection {
-  return (connections[network] ??= new Connection(NETWORKS[network].rpcUrl, 'confirmed'))
+/**
+ * Connection options shared by Orbit's reads and the wallet provider: mainnet RPC with a keyless
+ * fallback on 429/403/5xx. web3.js's own 429 retry is turned off so a rate limit moves straight to
+ * the fallback instead of sleeping on the same endpoint.
+ */
+export const CONNECTION_CONFIG = {
+  commitment: 'confirmed' as const,
+  disableRetryOnRateLimit: true,
+  fetch: makeRpcFetch([RPC_URL, RPC_FALLBACK_URL], (url: string, init?: any) =>
+    fetch(url, init),
+  ) as unknown as typeof fetch,
+}
+
+let connection: Connection | null = null
+/** Mainnet connection (Orbit is mainnet-only; the argument is kept for older call sites). */
+export function getConnection(_network: 'mainnet' = 'mainnet'): Connection {
+  return (connection ??= new Connection(RPC_URL, CONNECTION_CONFIG))
+}
+
+/**
+ * Waits for a signature by polling getSignatureStatuses (no websocket, which public RPCs and
+ * React Native handle poorly). Returns 'confirmed', 'failed' or 'unknown' (still pending at timeout:
+ * the wallet already broadcast it, so it may still land).
+ */
+export async function waitForSignature(
+  conn: Connection,
+  signature: string,
+  lastValidBlockHeight: number,
+  timeoutMs = 75_000,
+): Promise<'confirmed' | 'failed' | 'expired' | 'unknown'> {
+  const start = Date.now()
+  let polls = 0
+  while (Date.now() - start < timeoutMs) {
+    const st = await conn.getSignatureStatuses([signature]).catch(() => null)
+    const v = st?.value?.[0]
+    if (v?.err) return 'failed'
+    if (v && (v.confirmationStatus === 'confirmed' || v.confirmationStatus === 'finalized')) return 'confirmed'
+    if (++polls % 5 === 0) {
+      const height = await conn.getBlockHeight('confirmed').catch(() => null)
+      if (height !== null && height > lastValidBlockHeight) return 'expired'
+    }
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  return 'unknown'
 }
 
 export interface TokenHolding {
@@ -65,7 +107,7 @@ export async function getHoldings(conn: Connection, owner: string) {
 
 /** SGT check on mainnet: parse each held Token-2022 mint and test its extensions. */
 export async function checkGenesis(owner: string): Promise<string[]> {
-  const conn = getConnection('mainnet')
+  const conn = getConnection()
   const res = await conn.getParsedTokenAccountsByOwner(new PublicKey(owner), { programId: T22 })
   const held = res.value
     .map((a) => (a.account.data as ParsedAccountData).parsed?.info)
@@ -147,7 +189,7 @@ export async function buildTransfer(
  * those whose memo names this Circle, fetch them parsed and validate the transfer.
  */
 export async function fetchCirclePayments(circle: Circle): Promise<CirclePayment[]> {
-  const conn = getConnection(circle.network)
+  const conn = getConnection()
   // All registry tokens are owned by the classic SPL Token program (verified, see docs/TOKENS.md).
   const ataOf = (owner: string, mint: string) => ataFor(owner, mint, TKN)
   const info = currentRound(circle)

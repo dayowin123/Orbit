@@ -1,10 +1,11 @@
 import { Tabs } from 'expo-router'
-import { ColorValue, Text } from 'react-native'
-import { colors } from '@/constants/theme'
+import { ColorValue } from 'react-native'
+import { Icon, IconName } from '@/components/icon'
+import { colors, fonts } from '@/constants/theme'
 
-const icon = (glyph: string) =>
+const icon = (name: IconName) =>
   function TabIcon({ color }: { color: ColorValue }) {
-    return <Text style={{ color, fontSize: 20 }}>{glyph}</Text>
+    return <Icon name={name} size={22} color={color} />
   }
 
 export default function TabsLayout() {
@@ -12,17 +13,18 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border, borderTopWidth: 0.5 },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11 },
+        tabBarActiveTintColor: colors.text,
+        tabBarInactiveTintColor: colors.faint,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('◉') }} />
-      <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon('✦') }} />
-      <Tabs.Screen name="circles" options={{ title: 'Circles', tabBarIcon: icon('◎') }} />
-      <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('◈') }} />
-      <Tabs.Screen name="voice" options={{ title: 'Voice', tabBarIcon: icon('🎙') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />
+      <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon('discover') }} />
+      <Tabs.Screen name="circles" options={{ title: 'Circles', tabBarIcon: icon('circles') }} />
+      <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet') }} />
+      <Tabs.Screen name="voice" options={{ title: 'Ask', tabBarIcon: icon('ask') }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
     </Tabs>
   )
 }

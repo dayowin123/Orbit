@@ -4,7 +4,9 @@ import { Alert, Pressable, View } from 'react-native'
 import { Body, Button, Card, Chip, ErrorText, Field, H2, Muted, Row, Screen } from '@/components/ui'
 import { ConnectCard } from '@/components/connect-card'
 import { colors } from '@/constants/theme'
-import { useSettings } from '@/components/settings-provider'
+import { Avatar } from '@/components/avatar'
+import { Icon } from '@/components/icon'
+import { useProfile } from '@/services/profile'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { setLabel, upsertCircle } from '@/services/storage'
 import { pickContactName } from '@/services/contacts'
@@ -12,7 +14,7 @@ import { expectScan } from '@/services/scan-bus'
 import { generateCircleId, validateCircle } from '@/lib/circle/invite'
 import { Cadence, Circle } from '@/lib/circle/types'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { PAY_TOKENS, tokensFor } from '@/lib/tokens'
+import { tokensFor } from '@/lib/tokens'
 
 function tomorrowIso() {
   const d = new Date(Date.now() + 86_400_000)
@@ -27,7 +29,7 @@ interface Member {
 export default function NewCircleScreen() {
   const router = useRouter()
   const me = useWalletAddress()
-  const { settings } = useSettings()
+  const profile = useProfile()
   const { refresh } = useCircles()
   const { labels, refresh: refreshLabels } = useLabels()
   const [name, setName] = useState('')
@@ -75,7 +77,7 @@ export default function NewCircleScreen() {
       cadence,
       startDate,
       members: finalList.map((m) => m.address),
-      network: settings.network,
+      network: 'mainnet',
     }
     const errors = validateCircle(circle)
     if (errors.length) return setError(errors.join('\n'))
@@ -98,16 +100,10 @@ export default function NewCircleScreen() {
       />
       <Muted>
         e.g. $20 a week. Each member pays their share in{' '}
-        {tokensFor(settings.network)
+        {tokensFor()
           .map((t) => t.symbol)
           .join(', ')}{' '}
-        at the live CoinGecko price when they pay
-        {settings.network === 'devnet'
-          ? ` (mainnet adds ${PAY_TOKENS.filter((t) => !t.networks.devnet)
-              .map((t) => t.symbol)
-              .join(', ')})`
-          : ''}
-        .
+        on Solana at the live CoinGecko price when they pay.
       </Muted>
       <View style={{ gap: 6 }}>
         <Muted>How often</Muted>
@@ -128,6 +124,11 @@ export default function NewCircleScreen() {
         <Muted>Member 1 collects in round 1, member 2 in round 2, and so on. Use the arrows to reorder.</Muted>
         {finalList.map((m, i) => (
           <Row key={m.address} style={{ paddingVertical: 4 }}>
+            {m.address === me ? (
+              <Avatar id={profile.avatar} size={28} />
+            ) : (
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.cardAlt }} />
+            )}
             <View style={{ flex: 1 }}>
               <Body>
                 {i + 1}. {m.name || labels[m.address] || shortAddress(m.address)}
@@ -135,10 +136,10 @@ export default function NewCircleScreen() {
               <Muted>{shortAddress(m.address, 6)}</Muted>
             </View>
             <Pressable accessibilityLabel="Move up" onPress={() => move(i, -1)} style={{ padding: 8 }}>
-              <Body style={{ color: colors.accent }}>▲</Body>
+              <Icon name="chevronUp" size={18} color={colors.muted} />
             </Pressable>
             <Pressable accessibilityLabel="Move down" onPress={() => move(i, 1)} style={{ padding: 8 }}>
-              <Body style={{ color: colors.accent }}>▼</Body>
+              <Icon name="chevronDown" size={18} color={colors.muted} />
             </Pressable>
             {m.address !== me ? (
               <Pressable
@@ -146,7 +147,7 @@ export default function NewCircleScreen() {
                 onPress={() => setList(finalList.filter((x) => x.address !== m.address))}
                 style={{ padding: 8 }}
               >
-                <Body style={{ color: colors.red }}>✕</Body>
+                <Icon name="close" size={18} color={colors.red} />
               </Pressable>
             ) : null}
           </Row>

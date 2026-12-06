@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking } from 'react-native'
-import { Body, Button, Card, Chip, ErrorText, H1, H2, Muted, Row, Screen } from '@/components/ui'
+import { Body, Button, Card, Chip, Display, ErrorCard, ErrorText, H2, Muted, Num, Row, Screen } from '@/components/ui'
+import { Icon } from '@/components/icon'
 import { colors } from '@/constants/theme'
 import { ConnectCard } from '@/components/connect-card'
 import { useSettings } from '@/components/settings-provider'
@@ -11,10 +12,10 @@ import { speak } from '@/services/tts'
 import { recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
 import { buildMemo } from '@/lib/memo'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { COINGECKO_ATTRIBUTION, NETWORKS, NetworkId } from '@/lib/config'
+import { COINGECKO_ATTRIBUTION, explorerTxUrl } from '@/lib/config'
 import { formatUsd, usdPrice } from '@/lib/pricing'
 import { isPriceStale, isQuoteExpired, priceLabel, Quote, VOLATILE_BUFFER_BPS } from '@/lib/quote'
-import { deploymentOf, getPayToken, isPayable, PAY_TOKENS, PayTokenSymbol, tokensFor } from '@/lib/tokens'
+import { deploymentOf, getPayToken, isPayable, PayTokenSymbol, tokensFor } from '@/lib/tokens'
 
 type Params = {
   kind: 'contribute' | 'send'
@@ -27,14 +28,35 @@ type Params = {
   speak?: string
 }
 
-function defaultToken(wanted: string | undefined, network: NetworkId): PayTokenSymbol {
-  if (wanted && isPayable(wanted, network)) return wanted as PayTokenSymbol
-  return tokensFor(network)[0].symbol
+function defaultToken(wanted: string | undefined): PayTokenSymbol {
+  if (wanted && isPayable(wanted)) return wanted as PayTokenSymbol
+  return tokensFor()[0].symbol
+}
+
+const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+function Done({ signature, pending, onDone }: { signature: string; pending: boolean; onDone: () => void }) {
+  return (
+    <Card style={{ alignItems: 'center', gap: 10 }}>
+      <Icon name={pending ? 'refresh' : 'check'} size={28} color={pending ? colors.amber : colors.green} />
+      <Body style={{ fontWeight: '600' }}>
+        {pending ? 'Sent, waiting for confirmation' : 'Payment confirmed on chain'}
+      </Body>
+      {pending ? <Muted>Your wallet broadcast it. It usually confirms within a minute.</Muted> : null}
+      <Button
+        title="View on explorer"
+        icon="external"
+        variant="secondary"
+        onPress={() => Linking.openURL(explorerTxUrl(signature))}
+      />
+      <Button title="Done" onPress={onDone} style={{ alignSelf: 'stretch' }} />
+    </Card>
+  )
 }
 
 /**
  * Every outgoing payment passes through this screen: the user sees recipient,
- * token, amount, live CoinGecko price, network and memo before Mobile Wallet
+ * token, amount, live CoinGecko price, network (Solana mainnet) and memo before Mobile Wallet
  * Adapter asks the wallet to sign.
  */
 export default function ConfirmScreen() {
@@ -59,17 +81,16 @@ function Contribute({ p, me }: { p: Params; me: string }) {
   const { labels } = useLabels()
   const transfer = useTokenTransfer()
   const circle = circles.find((c) => c.id === p.circleId)
-  const network = circle?.network ?? settings.network
-  const [picked, setToken] = useState<PayTokenSymbol>(() => defaultToken(p.token, network))
-  // The Circle may load after the first render; never use a token that is not payable on its network.
-  const token = defaultToken(picked, network)
+  const [picked, setToken] = useState<PayTokenSymbol>(() => defaultToken(p.token))
+  const token = defaultToken(picked)
   const payments = useCirclePayments(circle)
   // While the wallet signs (and after success) the quote is frozen so the memo and amount on screen match the tx.
   const [locked, setLocked] = useState<Quote | null>(null)
-  const q = useQuote(locked ? null : token, circle?.amountUsd ?? null, network)
+  const q = useQuote(locked ? null : token, circle?.amountUsd ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [signature, setSignature] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   const round = Number(p.round)
 
   let problem: string | null = null
@@ -80,9 +101,8 @@ function Contribute({ p, me }: { p: Params; me: string }) {
     recipient = recipientForRound(circle, round)
     if (recipient === me) problem = 'You collect this round, so there is nothing to pay'
     else if (payments.data?.some((x) => x.round === round && x.payer === me)) problem = 'You already paid this round'
-    else if (circle.network !== settings.network) problem = `Switch to ${circle.network} in Settings to pay this Circle`
   }
-  const dep = deploymentOf(token, network)
+  const dep = deploymentOf(token)
   const quote = locked ?? q.quote
   const memo =
     circle && quote && recipient
@@ -97,8 +117,6 @@ function Contribute({ p, me }: { p: Params; me: string }) {
         })
       : null
   const recipientName = recipient ? labels[recipient] || shortAddress(recipient) : ''
-  const cluster = network === 'devnet' ? '?cluster=devnet' : ''
-  const mainnetOnly = PAY_TOKENS.filter((t) => !t.networks[network]).map((t) => t.symbol)
 
   const approve = async () => {
     if (!circle || !recipient || !quote || !memo) return
@@ -118,8 +136,9 @@ function Contribute({ p, me }: { p: Params; me: string }) {
         amountRaw: quote.amountRaw,
         memo,
       }
-      const sig = await transfer(req)
-      setSignature(sig)
+      const res = await transfer(req)
+      setSignature(res.signature)
+      setPending(res.status === 'pending')
       payments.refetch()
       if (p.speak === '1') say(`Done. You paid your ${circle.amountUsd} dollar share in ${token} to ${recipientName}.`)
     } catch (e) {
@@ -133,16 +152,15 @@ function Contribute({ p, me }: { p: Params; me: string }) {
 
   return (
     <Screen>
-      <H1>{signature ? 'Paid ✓' : 'Pay your share'}</H1>
       {circle ? (
         <Card>
           <Muted>
             {circle.name} · round {round} · to {recipientName}
           </Muted>
-          <H1>{formatUsd(circle.amountUsd)}</H1>
+          <Display>{formatUsd(circle.amountUsd)}</Display>
           <Muted>Your share, set in US dollars. Pick the token to pay it in:</Muted>
           <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>
-            {tokensFor(network).map((t) => (
+            {tokensFor().map((t) => (
               <Chip
                 key={t.symbol}
                 label={t.symbol}
@@ -151,16 +169,15 @@ function Contribute({ p, me }: { p: Params; me: string }) {
               />
             ))}
           </Row>
-          {mainnetOnly.length && network === 'devnet' ? (
-            <Muted>{mainnetOnly.join(', ')} can be used on mainnet. Devnet has SOL and USDC.</Muted>
-          ) : null}
         </Card>
       ) : null}
 
       {circle ? (
         <Card>
           <H2>You send</H2>
-          <H1>{quote ? `${quote.amount} ${token}` : q.loading ? 'Getting live price…' : '—'}</H1>
+          <Num style={{ fontSize: 24, lineHeight: 30, fontWeight: '600' }}>
+            {quote ? `${quote.amount} ${token}` : q.loading ? 'Getting live price…' : '—'}
+          </Num>
           {quote ? (
             <>
               <Body>
@@ -194,7 +211,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           <ErrorText error={q.error} />
           <Row>
             <Muted>Network</Muted>
-            <Body>{NETWORKS[network].label}</Body>
+            <Body>Solana mainnet</Body>
           </Row>
           <Row>
             <Muted>To</Muted>
@@ -216,17 +233,11 @@ function Contribute({ p, me }: { p: Params; me: string }) {
       ) : null}
 
       {problem && !signature ? <ErrorText error={problem} /> : null}
-      <ErrorText error={error} />
+      {error && !signature ? (
+        <ErrorCard title="Payment not sent" message={errorMessage(error)} onRetry={approve} retryLabel="Try again" />
+      ) : null}
       {signature ? (
-        <>
-          <Body style={{ color: colors.green }}>Payment confirmed on chain.</Body>
-          <Button
-            title="View on explorer"
-            variant="secondary"
-            onPress={() => Linking.openURL(`https://explorer.solana.com/tx/${signature}${cluster}`)}
-          />
-          <Button title="Done" onPress={() => router.back()} />
-        </>
+        <Done signature={signature} pending={pending} onDone={() => router.back()} />
       ) : (
         <>
           <Button
@@ -254,27 +265,47 @@ function Send({ p }: { p: Params }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [signature, setSignature] = useState<string | null>(null)
-  const network = settings.network
-  const symbol = defaultToken(p.token ?? 'USDC', network)
-  const dep = deploymentOf(symbol, network)
+  const [pending, setPending] = useState(false)
+  const symbol = defaultToken(p.token ?? 'USDC')
+  const dep = deploymentOf(symbol)
   const amount = Number(p.amount)
 
   let problem: string | null = null
-  if (p.token && !isPayable(p.token, network)) problem = `${p.token} is not available on ${network}`
+  if (p.token && !isPayable(p.token)) problem = `Orbit cannot send ${p.token}`
   else if (!p.to || !isValidAddress(p.to)) problem = 'Recipient address is not valid'
   else if (!(amount > 0)) problem = 'Amount must be more than zero'
   const price = market.data ? usdPrice(market.data, getPayToken(symbol)!.coingeckoId) : null
   const recipientName = p.to ? p.name || labels[p.to] || shortAddress(p.to) : ''
-  const cluster = network === 'devnet' ? '?cluster=devnet' : ''
+
+  const go = async () => {
+    if (problem || !p.to) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await transfer({
+        recipient: p.to,
+        mint: dep.mint,
+        decimals: dep.decimals,
+        amountRaw: toBaseUnits(amount, dep.decimals),
+      })
+      setSignature(res.signature)
+      setPending(res.status === 'pending')
+      if (p.speak === '1') say(`Done. You sent ${amount} ${symbol} to ${recipientName}.`)
+    } catch (e) {
+      setError(e)
+      if (p.speak === '1') say('The payment did not go through.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Screen>
-      <H1>{signature ? 'Sent ✓' : 'Confirm payment'}</H1>
       <Card>
         <Muted>Send {symbol}</Muted>
-        <H1>
+        <Display>
           {amount > 0 ? amount : '—'} {symbol}
-        </H1>
+        </Display>
         {price !== null && amount > 0 ? (
           <Muted>
             ≈ {formatUsd(amount * price)} · {priceLabel(symbol, price)} · {COINGECKO_ATTRIBUTION.text}
@@ -292,49 +323,19 @@ function Send({ p }: { p: Params }) {
         ) : null}
         <Row>
           <Muted>Network</Muted>
-          <Body>{NETWORKS[network].label}</Body>
+          <Body>Solana mainnet</Body>
         </Row>
         <Muted>A small SOL network fee applies.</Muted>
       </Card>
       {problem ? <ErrorText error={problem} /> : null}
-      <ErrorText error={error} />
+      {error && !signature ? (
+        <ErrorCard title="Payment not sent" message={errorMessage(error)} onRetry={go} retryLabel="Try again" />
+      ) : null}
       {signature ? (
-        <>
-          <Body style={{ color: colors.green }}>Payment confirmed on chain.</Body>
-          <Button
-            title="View on explorer"
-            variant="secondary"
-            onPress={() => Linking.openURL(`https://explorer.solana.com/tx/${signature}${cluster}`)}
-          />
-          <Button title="Done" onPress={() => router.back()} />
-        </>
+        <Done signature={signature} pending={pending} onDone={() => router.back()} />
       ) : (
         <>
-          <Button
-            title="Approve in wallet"
-            loading={busy}
-            disabled={!!problem}
-            onPress={async () => {
-              if (problem || !p.to) return
-              setBusy(true)
-              setError(null)
-              try {
-                const sig = await transfer({
-                  recipient: p.to,
-                  mint: dep.mint,
-                  decimals: dep.decimals,
-                  amountRaw: toBaseUnits(amount, dep.decimals),
-                })
-                setSignature(sig)
-                if (p.speak === '1') say(`Done. You sent ${amount} ${symbol} to ${recipientName}.`)
-              } catch (e) {
-                setError(e)
-                if (p.speak === '1') say('The payment did not go through.')
-              } finally {
-                setBusy(false)
-              }
-            }}
-          />
+          <Button title="Approve in wallet" loading={busy} disabled={!!problem} onPress={go} />
           <Button title="Cancel" variant="secondary" onPress={() => router.back()} />
         </>
       )}

@@ -6,7 +6,6 @@
 import { Intent } from './intents'
 import { Circle } from './circle/types'
 import { currentRound, nextCircleEvent, nextPayout, payersForRound, potUsd } from './circle/rounds'
-import { NetworkId } from './config'
 import { tokensFor } from './tokens'
 
 export interface ChatMessage {
@@ -102,7 +101,6 @@ const day = (d: Date) => d.toISOString().slice(0, 10)
 
 export interface ContextInput {
   address: string | null
-  network: NetworkId
   walletUsd?: number | null
   holdings?: { symbol: string; amount: number; valueUsd: number | null }[]
   circles: Circle[]
@@ -135,7 +133,6 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
       const payout = me ? nextPayout([c], me, now) : null
       return {
         name: c.name,
-        network: c.network,
         shareUsd: c.amountUsd,
         potUsd: potUsd(c),
         cadence: c.cadence,
@@ -148,8 +145,8 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
   return {
     walletConnected: !!me,
     address: me ? short(me) : null,
-    network: i.network,
-    payableTokens: tokensFor(i.network).map((t) => t.symbol),
+    network: 'solana-mainnet',
+    payableTokens: tokensFor().map((t) => t.symbol),
     walletValueUsd: typeof i.walletUsd === 'number' ? Math.round(i.walletUsd * 100) / 100 : null,
     balances: (i.holdings ?? [])
       .filter((h) => h.amount > 0)

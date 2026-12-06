@@ -1,15 +1,11 @@
 /**
- * Token registry: which cryptocurrencies a member can pay a Circle share with,
- * per network, and which assets are shown as prices only.
+ * Token registry: which cryptocurrencies a member can pay a Circle share with
+ * on Solana mainnet, and which assets are shown as prices only.
  *
  * Every mainnet mint and CoinGecko id below was checked against CoinGecko
  * (`GET /api/v3/coins/{id}` → `detail_platforms.solana`) and the decimals and
  * owning program against Solana mainnet RPC (`getAccountInfo`, jsonParsed) on
  * 6 Dec 2026. Sources are listed in docs/TOKENS.md.
- *
- * Devnet only has native SOL and Circle's devnet USDC, so only those two are
- * payable there. Devnet USDC is priced at the real USDC price so Circles feel
- * real during testing.
  */
 import type { NetworkId } from './config'
 
@@ -47,7 +43,6 @@ export const PAY_TOKENS: readonly PayToken[] = [
     program: 'spl-token',
     networks: {
       mainnet: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6 },
-      devnet: { mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', decimals: 6 },
     },
   },
   {
@@ -68,7 +63,6 @@ export const PAY_TOKENS: readonly PayToken[] = [
     program: 'native',
     networks: {
       mainnet: { mint: null, decimals: NATIVE_SOL_DECIMALS },
-      devnet: { mint: null, decimals: NATIVE_SOL_DECIMALS },
     },
   },
   {
@@ -107,14 +101,14 @@ export const WATCH_ASSETS: readonly WatchAsset[] = [
     coingeckoId: 'bitcoin',
     symbol: 'BTC',
     name: 'Bitcoin',
-    note: 'Native BTC lives on Bitcoin. Pay with cbBTC on Solana mainnet.',
+    note: 'Native BTC lives on Bitcoin. Pay with cbBTC on Solana.',
     payWith: 'cbBTC',
   },
   {
     coingeckoId: 'ethereum',
     symbol: 'ETH',
     name: 'Ethereum',
-    note: 'Native ETH lives on Ethereum. Pay with whETH on Solana mainnet.',
+    note: 'Native ETH lives on Ethereum. Pay with whETH on Solana.',
     payWith: 'whETH',
   },
   {
@@ -123,7 +117,7 @@ export const WATCH_ASSETS: readonly WatchAsset[] = [
     name: 'Litecoin',
     note: 'CoinGecko lists no Solana token for Litecoin, so it is shown as a price only.',
   },
-  { coingeckoId: 'solana', symbol: 'SOL', name: 'Solana', note: 'Payable on devnet and mainnet.', payWith: 'SOL' },
+  { coingeckoId: 'solana', symbol: 'SOL', name: 'Solana', note: 'Payable in Circles.', payWith: 'SOL' },
   {
     coingeckoId: 'seeker',
     symbol: 'SKR',
@@ -134,22 +128,22 @@ export const WATCH_ASSETS: readonly WatchAsset[] = [
     coingeckoId: 'usd-coin',
     symbol: 'USDC',
     name: 'USD Coin',
-    note: 'Payable on devnet and mainnet.',
+    note: 'Payable in Circles.',
     payWith: 'USDC',
   },
-  { coingeckoId: 'tether', symbol: 'USDT', name: 'Tether', note: 'Payable on mainnet.', payWith: 'USDT' },
+  { coingeckoId: 'tether', symbol: 'USDT', name: 'Tether', note: 'Payable in Circles.', payWith: 'USDT' },
 ]
 
 export function isPayTokenSymbol(v: unknown): v is PayTokenSymbol {
   return typeof v === 'string' && PAY_TOKENS.some((t) => t.symbol === v)
 }
 
-/** Tokens a member can pay with on a network, in display order (stablecoins first on devnet too). */
-export function tokensFor(network: NetworkId): PayToken[] {
+/** Tokens a member can pay with, in display order (stablecoins first). */
+export function tokensFor(network: NetworkId = 'mainnet'): PayToken[] {
   return PAY_TOKENS.filter((t) => !!t.networks[network])
 }
 
-export function isPayable(symbol: string, network: NetworkId): boolean {
+export function isPayable(symbol: string, network: NetworkId = 'mainnet'): boolean {
   return tokensFor(network).some((t) => t.symbol === symbol)
 }
 
@@ -158,7 +152,7 @@ export function getPayToken(symbol: string): PayToken | undefined {
 }
 
 /** The token and its deployment on a network. Throws if the token is not payable there. */
-export function deploymentOf(symbol: string, network: NetworkId): PayToken & TokenDeployment {
+export function deploymentOf(symbol: string, network: NetworkId = 'mainnet'): PayToken & TokenDeployment {
   const t = getPayToken(symbol)
   const d = t?.networks[network]
   if (!t || !d) throw new Error(`${symbol} is not available on ${network}`)
@@ -166,12 +160,12 @@ export function deploymentOf(symbol: string, network: NetworkId): PayToken & Tok
 }
 
 /** Reverse lookup: which registry token is this mint on this network ('SOL' for native). */
-export function tokenByMint(mint: string | null, network: NetworkId): PayToken | undefined {
+export function tokenByMint(mint: string | null, network: NetworkId = 'mainnet'): PayToken | undefined {
   return tokensFor(network).find((t) => t.networks[network]!.mint === mint)
 }
 
-/** Case-insensitive symbol lookup with friendly aliases ("btc" → cbBTC, "eth" → whETH on mainnet). */
-export function resolvePayToken(input: string, network: NetworkId): PayToken | undefined {
+/** Case-insensitive symbol lookup with friendly aliases ("btc" → cbBTC, "eth" → whETH). */
+export function resolvePayToken(input: string, network: NetworkId = 'mainnet'): PayToken | undefined {
   const q = input.trim().toLowerCase()
   const alias: Record<string, PayTokenSymbol> = {
     usdc: 'USDC',
@@ -192,7 +186,7 @@ export function resolvePayToken(input: string, network: NetworkId): PayToken | u
   return sym && isPayable(sym, network) ? getPayToken(sym) : undefined
 }
 
-/** CoinGecko ids needed to price every payable token on a network (one /simple/price call). */
-export function coingeckoIdsFor(network: NetworkId): string[] {
+/** CoinGecko ids needed to price every payable token (one /simple/price call). */
+export function coingeckoIdsFor(network: NetworkId = 'mainnet'): string[] {
   return [...new Set(tokensFor(network).map((t) => t.coingeckoId))]
 }

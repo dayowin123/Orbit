@@ -1,23 +1,46 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert, Image, RefreshControl, ScrollView, View } from 'react-native'
-import { Attribution, Body, Button, Card, Chip, H1, H2, Muted, Row, styles } from '@/components/ui'
-import { Sparkline } from '@/components/sparkline'
+import {
+  Attribution,
+  Body,
+  Button,
+  Card,
+  Change,
+  Display,
+  Divider,
+  H2,
+  Muted,
+  Num,
+  Row,
+  Segmented,
+  styles,
+} from '@/components/ui'
+import { PriceChart } from '@/components/price-chart'
 import { AlertForm } from '@/components/alert-form'
-import { colors } from '@/constants/theme'
+import { colors, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
-import { useCircles, useLabels, useMarketChart, useWalletAddress } from '@/services/hooks'
+import { useCircles, useCoinChart, useLabels, useLivePrice, useWalletAddress } from '@/services/hooks'
 import { useCoinMarket } from '@/services/discover'
 import { respond } from '@/services/assistant'
 import { loadAddressBook } from '@/services/contacts'
 import { formatUsd } from '@/lib/pricing'
-import { sparkline } from '@/lib/sparkline'
+import { formatChartTime, Point, RANGES, RangeId, withLivePoint } from '@/lib/chart'
 import { tokensFor } from '@/lib/tokens'
 
 const compact = (n: number | null | undefined) =>
   n == null ? '—' : `$${Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(n)}`
 
-/** Coin page: any CoinGecko coin. Price, 24h high/low, market cap, 7d/30d chart, alerts. */
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <Row style={{ paddingVertical: 6 }}>
+      <Muted>{label}</Muted>
+      <Num>{value}</Num>
+    </Row>
+  )
+}
+
+/** Coin page: any CoinGecko coin. Live chart (1D/7D/1M/1Y, touch to scrub), stats, alerts. */
 export default function CoinScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
@@ -25,15 +48,23 @@ export default function CoinScreen() {
   const address = useWalletAddress()
   const { circles } = useCircles()
   const { labels } = useLabels()
-  const [days, setDays] = useState<7 | 30>(7)
+  const [range, setRange] = useState<RangeId>('1D')
+  const [scrub, setScrub] = useState<Point | null>(null)
   const market = useCoinMarket(id)
-  const chart = useMarketChart(id ?? null, days)
+  const chart = useCoinChart(id ?? null, range)
+  const live = useLivePrice(id ?? null)
   const m = market.data
-  const values = chart.data?.prices.map((p) => p[1]) ?? []
-  const s = sparkline(values, 320, 120)
-  const ch = m?.price_change_percentage_24h ?? null
-  // "Pay a Circle with this" only for tokens Orbit can actually pay with on this network.
-  const payable = tokensFor(settings.network).find((t) => t.coingeckoId === id)
+  // 1D and 7D end at the live /simple/price value, so the line moves between chart refreshes.
+  const series = useMemo(
+    () => (range === '1D' || range === '7D' ? withLivePoint(chart.data ?? [], live.data ?? null) : (chart.data ?? [])),
+    [chart.data, live.data, range],
+  )
+  const first = series[0]?.[1]
+  const lastPrice = live.data?.price ?? m?.current_price ?? series[series.length - 1]?.[1] ?? null
+  const shown = scrub ? scrub[1] : lastPrice
+  const rangePct = first && shown != null ? ((shown - first) / first) * 100 : null
+  const updatedAt = live.data?.at ?? (m?.last_updated ? Date.parse(m.last_updated) : null)
+  const payable = tokensFor().find((t) => t.coingeckoId === id)
 
   const payCircle = async () => {
     if (!payable) return
@@ -41,7 +72,6 @@ export default function CoinScreen() {
       { type: 'pay_circle', token: payable.symbol },
       {
         address,
-        network: settings.network,
         proxyUrl: settings.proxyUrl,
         circles,
         addressBook: await loadAddressBook(labels).catch(() => []),
@@ -53,77 +83,102 @@ export default function CoinScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: m ? `${m.name}` : 'Coin' }} />
+      <Stack.Screen options={{ title: m ? m.name : 'Coin' }} />
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48 }]}
+        contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
+        scrollEnabled={!scrub}
         refreshControl={
           <RefreshControl
             tintColor={colors.text}
-            refreshing={market.isFetching}
+            refreshing={market.isFetching && !market.isLoading}
             onRefresh={() => {
               market.refetch()
               chart.refetch()
+              live.refetch()
             }}
           />
         }
       >
-        <Row style={{ justifyContent: 'flex-start', gap: 10 }}>
-          {m?.image ? <Image source={{ uri: m.image }} style={{ width: 36, height: 36, borderRadius: 18 }} /> : null}
+        <Row style={{ justifyContent: 'flex-start', gap: space.md }}>
+          {m?.image ? <Image source={{ uri: m.image }} style={{ width: 32, height: 32, borderRadius: 16 }} /> : null}
           <View style={{ flex: 1 }}>
             <H2>
               {m?.name ?? id} <Muted>{m?.symbol?.toUpperCase()}</Muted>
             </H2>
-            {m?.market_cap_rank ? <Muted>Rank #{m.market_cap_rank} by market cap</Muted> : null}
+            {m?.market_cap_rank ? <Muted>Rank #{m.market_cap_rank}</Muted> : null}
           </View>
         </Row>
-        {market.error ? <Muted>CoinGecko is unreachable right now. Pull to retry.</Muted> : null}
-        <Card>
-          <H1>{m?.current_price != null ? formatUsd(m.current_price) : market.isLoading ? '…' : '—'}</H1>
-          {ch !== null ? (
-            <Body style={{ color: ch >= 0 ? colors.green : colors.red }}>
-              {ch >= 0 ? '▲' : '▼'} {Math.abs(ch).toFixed(2)}% in 24h
-            </Body>
+        {market.error ? <Muted>CoinGecko is unreachable right now. Pull down to retry.</Muted> : null}
+
+        <View style={{ gap: space.xs }}>
+          <Display>{shown != null ? formatUsd(shown) : market.isLoading ? '…' : '—'}</Display>
+          <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+            <Change pct={rangePct} suffix={scrub ? '' : range === '1D' ? 'today' : `· ${range}`} />
+            <Muted>
+              {scrub
+                ? formatChartTime(scrub[0], range)
+                : updatedAt
+                  ? `Updated ${new Date(updatedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+                  : ''}
+            </Muted>
+          </Row>
+        </View>
+
+        <View style={{ gap: space.md }}>
+          <PriceChart series={series} loading={chart.isLoading} onScrub={setScrub} height={210} />
+          <Row>
+            <Segmented options={RANGES} value={range} onChange={(r) => setRange(r)} />
+            <Muted style={{ fontSize: 11 }}>{range === '1D' ? 'Live · 60 s' : 'Touch to scrub'}</Muted>
+          </Row>
+          <Attribution />
+        </View>
+
+        <Card style={{ paddingVertical: space.sm, gap: 0 }}>
+          <Stat label="24h high" value={m?.high_24h != null ? formatUsd(m.high_24h) : '—'} />
+          <Divider />
+          <Stat label="24h low" value={m?.low_24h != null ? formatUsd(m.low_24h) : '—'} />
+          <Divider />
+          <Stat label="Market cap" value={compact(m?.market_cap)} />
+          <Divider />
+          <Stat label="24h volume" value={compact(m?.total_volume)} />
+          {m?.price_change_percentage_24h != null ? (
+            <>
+              <Divider />
+              <Row style={{ paddingVertical: 6 }}>
+                <Muted>24h change</Muted>
+                <Change pct={m.price_change_percentage_24h} />
+              </Row>
+            </>
           ) : null}
-          <Row style={{ justifyContent: 'flex-start' }}>
-            <Chip label="7 days" active={days === 7} onPress={() => setDays(7)} />
-            <Chip label="30 days" active={days === 30} onPress={() => setDays(30)} />
-            {s.changePct !== null ? (
-              <Muted style={{ color: s.changePct >= 0 ? colors.green : colors.red }}>
-                {s.changePct >= 0 ? '+' : ''}
-                {s.changePct.toFixed(1)}% over {days} days
-              </Muted>
-            ) : null}
-          </Row>
-          {values.length > 1 ? <Sparkline values={values} width={320} height={120} /> : <Muted>Loading chart…</Muted>}
-          <Row>
-            <Muted>24h high</Muted>
-            <Body>{m?.high_24h != null ? formatUsd(m.high_24h) : '—'}</Body>
-          </Row>
-          <Row>
-            <Muted>24h low</Muted>
-            <Body>{m?.low_24h != null ? formatUsd(m.low_24h) : '—'}</Body>
-          </Row>
-          <Row>
-            <Muted>Market cap</Muted>
-            <Body>{compact(m?.market_cap)}</Body>
-          </Row>
-          <Row>
-            <Muted>24h volume</Muted>
-            <Body>{compact(m?.total_volume)}</Body>
-          </Row>
           {m?.price_change_percentage_7d_in_currency != null ? (
-            <Row>
-              <Muted>7d change</Muted>
-              <Body>{m.price_change_percentage_7d_in_currency.toFixed(2)}%</Body>
-            </Row>
+            <>
+              <Divider />
+              <Row style={{ paddingVertical: 6 }}>
+                <Muted>7d change</Muted>
+                <Change pct={m.price_change_percentage_7d_in_currency} />
+              </Row>
+            </>
           ) : null}
         </Card>
+
+        <Button
+          title={`Convert ${m?.symbol?.toUpperCase() ?? ''}`.trim()}
+          icon="calculator"
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: '/convert',
+              params: { from: id, fromSymbol: m?.symbol ?? id, fromName: m?.name ?? id },
+            })
+          }
+        />
+
         {payable ? (
           <Card>
             <H2>Use it in Orbit</H2>
-            <Muted>
-              {payable.symbol} is payable on {settings.network}. Pay your Circle share with it at this CoinGecko price.
-            </Muted>
+            <Body style={{ color: colors.muted }}>
+              Pay your Circle share in {payable.symbol} at this CoinGecko price.
+            </Body>
             <Button title={`Pay a Circle with ${payable.symbol}`} onPress={payCircle} />
           </Card>
         ) : null}
@@ -138,7 +193,6 @@ export default function CoinScreen() {
             />
           ) : null}
         </Card>
-        <Attribution />
       </ScrollView>
     </View>
   )

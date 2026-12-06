@@ -5,15 +5,23 @@
 
 import { PAY_TOKENS, WRAPPED_SOL_MINT } from './tokens'
 
-export type NetworkId = 'devnet' | 'mainnet'
+/** Orbit runs on Solana mainnet only. The type is kept so pure helpers stay explicit about the cluster. */
+export type NetworkId = 'mainnet'
+export const NETWORK: NetworkId = 'mainnet'
 
-export const NETWORKS: Record<NetworkId, { label: string; rpcUrl: string; chain: 'solana:devnet' | 'solana:mainnet' }> =
-  {
-    devnet: { label: 'Devnet', rpcUrl: 'https://api.devnet.solana.com', chain: 'solana:devnet' },
-    mainnet: { label: 'Mainnet', rpcUrl: 'https://api.mainnet-beta.solana.com', chain: 'solana:mainnet' },
-  }
+/** Mobile Wallet Adapter chain id. */
+export const SOLANA_CHAIN = 'solana:mainnet' as const
 
-export const DEFAULT_NETWORK: NetworkId = 'devnet'
+/**
+ * Mainnet RPC for reads (balances, blockhash, signatures). The wallet itself broadcasts the
+ * transaction (signAndSendTransactions), so sending never depends on this endpoint.
+ * Free, keyless defaults (both checked Dec 2026): Solana Labs' public endpoint, and PublicNode as
+ * the fallback used on 429 / 403 / 5xx / network errors. Override with a private RPC at build time.
+ */
+export const RPC_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
+export const RPC_FALLBACK_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_FALLBACK_URL || 'https://solana-rpc.publicnode.com'
+
+export const explorerTxUrl = (signature: string) => `https://explorer.solana.com/tx/${signature}`
 
 /** Seeker (SKR) token. CoinGecko id "seeker". */
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'

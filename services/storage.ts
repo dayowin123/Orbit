@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Circle } from '@/lib/circle/types'
-import { DEFAULT_NETWORK, DEFAULT_PROXY_URL, NetworkId } from '@/lib/config'
+import { DEFAULT_PROXY_URL } from '@/lib/config'
+import { migrateCircles, migrateSettings, Settings } from '@/lib/settings'
 import { ChatMessage, HISTORY_KEPT } from '@/lib/ai'
 import { MAX_ALERTS, PriceAlert } from '@/lib/alerts'
 
@@ -17,20 +18,15 @@ const K = {
   alerts: 'orbit.alerts.v1',
 }
 
-/** All values are shown in US dollars, so there is no currency setting. */
-export interface Settings {
-  network: NetworkId
-  proxyUrl: string
-  notifications: boolean
-  /** Read assistant replies aloud with the natural voice from the proxy (Workers AI). */
-  voiceReplies: boolean
-}
+export type { Settings }
 
 export const DEFAULT_SETTINGS: Settings = {
-  network: DEFAULT_NETWORK,
   proxyUrl: DEFAULT_PROXY_URL,
   notifications: true,
   voiceReplies: true,
+  name: '',
+  avatarId: null,
+  namePrompted: false,
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -43,18 +39,12 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
 }
 const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value))
 
-export const loadSettings = async (): Promise<Settings> => {
-  const stored = await readJson<Partial<Settings> & Record<string, unknown>>(K.settings, {})
-  return {
-    network: stored.network === 'mainnet' || stored.network === 'devnet' ? stored.network : DEFAULT_SETTINGS.network,
-    proxyUrl: typeof stored.proxyUrl === 'string' && stored.proxyUrl ? stored.proxyUrl : DEFAULT_SETTINGS.proxyUrl,
-    notifications: typeof stored.notifications === 'boolean' ? stored.notifications : DEFAULT_SETTINGS.notifications,
-    voiceReplies: typeof stored.voiceReplies === 'boolean' ? stored.voiceReplies : DEFAULT_SETTINGS.voiceReplies,
-  }
-}
+/** Older builds stored a devnet/mainnet `network` key; it is dropped here (Orbit is mainnet-only). */
+export const loadSettings = async (): Promise<Settings> =>
+  migrateSettings(await readJson<unknown>(K.settings, {}), DEFAULT_SETTINGS)
 export const saveSettings = (s: Settings) => writeJson(K.settings, s)
 
-export const loadCircles = () => readJson<Circle[]>(K.circles, [])
+export const loadCircles = async (): Promise<Circle[]> => migrateCircles(await readJson<unknown>(K.circles, []))
 export const saveCircles = (c: Circle[]) => writeJson(K.circles, c)
 export async function upsertCircle(circle: Circle): Promise<Circle[]> {
   const all = await loadCircles()
@@ -94,7 +84,7 @@ export interface WidgetSnapshot {
   /** e.g. "Family pot $40.00 of $60.00 · now $40.62" */
   potValue: string | null
   genesis: boolean
-  /** e.g. "▲ $1.20 (0.8%) 24h" from CoinGecko 24h changes of the wallet's holdings. */
+  /** e.g. "+$1.20 (+0.80%) 24h" from CoinGecko 24h changes of the wallet's holdings. */
   walletChange?: string | null
   walletUp?: boolean | null
 }

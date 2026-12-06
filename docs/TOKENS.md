@@ -10,18 +10,17 @@ Every mint address, CoinGecko id and decimals value below was checked on **6 Dec
 
 ## Payable tokens
 
-| Symbol in Orbit | CoinGecko id           | Network          | Mint                                           | Decimals (CoinGecko / chain) | Token program                                 |
-| --------------- | ---------------------- | ---------------- | ---------------------------------------------- | ---------------------------- | --------------------------------------------- |
-| USDC            | `usd-coin`             | mainnet          | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
-| USDC            | `usd-coin` (price)     | devnet           | `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` | – / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
-| USDT            | `tether`               | mainnet          | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
-| SOL             | `solana`               | mainnet + devnet | native (System Program transfer)               | 9 (lamports)                 | –                                             |
-| cbBTC           | `coinbase-wrapped-btc` | mainnet          | `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij`  | 8 / 8                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
-| whETH           | `ethereum-wormhole`    | mainnet          | `7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs` | 8 / 8                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
+| Symbol in Orbit | CoinGecko id           | Network | Mint                                           | Decimals (CoinGecko / chain) | Token program                                 |
+| --------------- | ---------------------- | ------- | ---------------------------------------------- | ---------------------------- | --------------------------------------------- |
+| USDC            | `usd-coin`             | mainnet | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
+| USDT            | `tether`               | mainnet | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
+| SOL             | `solana`               | mainnet | native (System Program transfer)               | 9 (lamports)                 | –                                             |
+| cbBTC           | `coinbase-wrapped-btc` | mainnet | `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij`  | 8 / 8                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
+| whETH           | `ethereum-wormhole`    | mainnet | `7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs` | 8 / 8                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
 
 Sources:
 
-- USDC: https://api.coingecko.com/api/v3/coins/usd-coin → `detail_platforms.solana = { decimal_place: 6, contract_address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }`. Devnet mint from Circle's docs, https://developers.circle.com/stablecoins/usdc-contract-addresses, decimals read from devnet RPC (`https://api.devnet.solana.com`).
+- USDC: https://api.coingecko.com/api/v3/coins/usd-coin → `detail_platforms.solana = { decimal_place: 6, contract_address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }`.
 - USDT: https://api.coingecko.com/api/v3/coins/tether → `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`, 6.
 - SOL: https://api.coingecko.com/api/v3/coins/solana (native asset, no `platforms.solana` mint). Paid as native SOL, not wrapped SOL.
 - cbBTC: https://api.coingecko.com/api/v3/coins/coinbase-wrapped-btc → `cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij`, 8. Mainnet supply at check time ≈ 3,274 BTC.
@@ -34,7 +33,7 @@ Sources:
 
 ## Network gating
 
-Devnet only has native SOL and Circle's devnet USDC in practice, so `tokensFor('devnet')` returns **USDC and SOL**. Mainnet returns **USDC, USDT, SOL, cbBTC, whETH**. Devnet SOL and devnet USDC are priced at the real CoinGecko `solana` and `usd-coin` prices so the judges' demo shows live pricing end to end. The registry test (`__tests__/tokens.test.ts`) pins every value above.
+Orbit is mainnet-only (the earlier devnet mode was removed in December 2026): `tokensFor()` returns **USDC, USDT, SOL, cbBTC, whETH**. The registry test (`__tests__/tokens.test.ts`) pins every value above.
 
 ## Litecoin (LTC): watch only
 
@@ -49,4 +48,4 @@ There is no well-established LTC token on Solana, so **Orbit does not accept LTC
 2. `lib/quote.ts` keeps the CoinGecko price to 12 significant digits (the exact string written to the memo, so payer and verifier compute the same amount) and turns the dollar share into base units with bigint maths, **rounded up**, plus a 0.5% buffer on volatile tokens (SOL, cbBTC, whETH; none on stablecoins). The quote expires after 60 s and is refetched automatically. A price whose CoinGecko `last_updated_at` is more than 5 minutes old is flagged.
 3. The transfer carries the memo `orbit:v2 c=<circle> r=<round> m=<member> usd=<share> tok=<symbol> px=<price> ts=<unix>`.
 4. `lib/chain/payments.ts` counts it only if the signer is the memo's member, the token and mint match the registry for that network, the destination is the round's collector (wallet for SOL, associated token account for SPL), `usd ≥ share`, `amount × px ≥ usd` (same rounding as the quote), and the quote landed within 10 minutes.
-5. The Circle screen cross-checks each `px` against CoinGecko's own history (`/coins/{id}/market_chart?days=30`) and shows ✓ or a ⚠ with the deviation if it is more than 5% off.
+5. The Circle screen cross-checks each `px` against CoinGecko's own history (`/coins/{id}/market_chart?days=30`) and flags the deviation if it is more than 5% off.

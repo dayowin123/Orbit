@@ -18,5 +18,6 @@ export interface Circle {
   startDate: string
   /** Ordered member wallet addresses. members[i] collects in round i + 1. */
   members: string[]
-  network: 'devnet' | 'mainnet'
+  /** Always 'mainnet'. Circles saved by older builds as 'devnet' are migrated on load. */
+  network: 'mainnet'
 }

@@ -1,40 +1,32 @@
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { useState } from 'react'
-import { useSettings } from './settings-provider'
-import { Button, Card, ErrorText, H2, Muted } from './ui'
-import { NETWORKS } from '@/lib/config'
-import { CONNECT_TIMEOUT_MS, networkGuidance, walletErrorMessage, withTimeout } from '@/lib/wallet-errors'
+import { View } from 'react-native'
+import { Button, Card, ErrorCard, H2, Muted } from './ui'
+import { Icon } from './icon'
+import { colors, space } from '@/constants/theme'
+import { useWalletConnect } from '@/services/wallet'
 
+/** Connect prompt with a clear error state, Retry, and a reset for a stuck saved connection. */
 export function ConnectCard({ message }: { message?: string }) {
-  const { connect } = useMobileWallet()
-  const { settings } = useSettings()
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { connect, reset, busy, problem } = useWalletConnect()
+  if (problem && !busy)
+    return (
+      <ErrorCard
+        title={problem.title}
+        message={problem.message}
+        onRetry={connect}
+        secondary={problem.cancelled ? undefined : { label: 'Reset connection', onPress: reset }}
+      />
+    )
   return (
     <Card>
-      <H2>Connect your wallet</H2>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Icon name="wallet" size={20} color={colors.accent} />
+        <H2>Connect your wallet</H2>
+      </View>
       <Muted>
-        {message ?? 'Orbit uses Mobile Wallet Adapter. Your keys stay in your wallet app (Seed Vault on Seeker).'}
+        {message ??
+          'Orbit uses Mobile Wallet Adapter on Solana mainnet. Your keys stay in your wallet app (Phantom, Solflare, Seed Vault).'}
       </Muted>
-      <Muted>
-        Network: {NETWORKS[settings.network].label}. {settings.network === 'devnet' ? networkGuidance('devnet') : ''}
-      </Muted>
-      <Button
-        title="Connect wallet"
-        loading={busy}
-        onPress={async () => {
-          setBusy(true)
-          setError(null)
-          try {
-            await withTimeout(connect(), CONNECT_TIMEOUT_MS, 'connect')
-          } catch (e) {
-            setError(walletErrorMessage(e, settings.network, 'connect'))
-          } finally {
-            setBusy(false)
-          }
-        }}
-      />
-      <ErrorText error={error} />
+      <Button title={busy ? 'Waiting for your wallet…' : 'Connect wallet'} loading={busy} onPress={connect} />
     </Card>
   )
 }

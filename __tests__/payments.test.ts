@@ -4,9 +4,9 @@ import { amountForUsd, makeQuote } from '@/lib/quote'
 import { deploymentOf } from '@/lib/tokens'
 import { ata, keys, makeCircle } from './fixtures'
 
-const c = makeCircle() // devnet, $10 share, keys[0] collects round 1
-const DEVNET_USDC = deploymentOf('USDC', 'devnet').mint!
-const MAINNET_USDC = deploymentOf('USDC', 'mainnet').mint!
+const c = makeCircle() // mainnet, $10 share, keys[0] collects round 1
+const USDC = deploymentOf('USDC').mint!
+const USDT = deploymentOf('USDT').mint!
 const T = 1_765_100_000
 let sigN = 0
 
@@ -23,7 +23,7 @@ function memo(over: Partial<ContributionMemo> = {}): string {
   })
 }
 
-function splIx(from: string, to: string, amount: bigint, mint = DEVNET_USDC, type = 'transferChecked') {
+function splIx(from: string, to: string, amount: bigint, mint = USDC, type = 'transferChecked') {
   return {
     program: 'spl-token',
     programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
@@ -61,7 +61,7 @@ function tx(opts: { memo?: string; ixs: any[]; err?: unknown; blockTime?: number
   }
 }
 
-const usdcTo0 = (from = keys[1], amount = 10_000_000n) => splIx(from, ata(keys[0], DEVNET_USDC), amount)
+const usdcTo0 = (from = keys[1], amount = 10_000_000n) => splIx(from, ata(keys[0], USDC), amount)
 
 describe('chain payment parsing (multi-token, USD ledger)', () => {
   it('accepts USDC and native SOL contributions and records their USD value', () => {
@@ -74,7 +74,7 @@ describe('chain payment parsing (multi-token, USD ledger)', () => {
       }),
       tx({
         memo: memo({ round: 2, member: keys[0] }),
-        ixs: [splIx(keys[0], ata(keys[1], DEVNET_USDC), 10_000_000n)],
+        ixs: [splIx(keys[0], ata(keys[1], USDC), 10_000_000n)],
         inner: true,
       }),
       tx({
@@ -104,7 +104,7 @@ describe('chain payment parsing (multi-token, USD ledger)', () => {
       ['SOL', 61.12867965932511, false],
       ['USDC', 0.9995898065051393, true],
     ] as const) {
-      const d = deploymentOf(token, 'devnet')
+      const d = deploymentOf(token)
       const q = makeQuote({
         token,
         coingeckoId: d.coingeckoId,
@@ -139,9 +139,9 @@ describe('chain payment parsing (multi-token, USD ledger)', () => {
       tx({ memo: 'hello', ixs: [usdcTo0()] }),
       tx({ memo: 'orbit:abc123xyz0:1', ixs: [usdcTo0()] }), // v1 memo is not enough
       tx({ ixs: [usdcTo0()] }),
-      tx({ memo: memo(), ixs: [splIx(keys[1], ata(keys[2], DEVNET_USDC), 10_000_000n)] }), // wrong collector
-      tx({ memo: memo(), ixs: [splIx(keys[1], ata(keys[0], DEVNET_USDC), 10_000_000n, MAINNET_USDC)] }), // wrong mint
-      tx({ memo: memo({ token: 'USDT' }), ixs: [usdcTo0()] }), // USDT not payable on devnet
+      tx({ memo: memo(), ixs: [splIx(keys[1], ata(keys[2], USDC), 10_000_000n)] }), // wrong collector
+      tx({ memo: memo(), ixs: [splIx(keys[1], ata(keys[0], USDC), 10_000_000n, USDT)] }), // wrong mint
+      tx({ memo: memo({ token: 'USDT' }), ixs: [usdcTo0()] }), // memo says USDT, sent USDC
       tx({ memo: memo({ token: 'SOL', priceUsd: 200 }), ixs: [usdcTo0()] }), // memo says SOL, sent USDC
       tx({ memo: memo({ token: 'SOL', priceUsd: 200 }), ixs: [solIx(keys[1], keys[0], 49_000_000n)] }), // $9.80 of SOL
       tx({ memo: memo({ token: 'SOL', priceUsd: 200 }), ixs: [solIx(keys[1], keys[2], 60_000_000n)] }), // SOL to wrong wallet
@@ -165,8 +165,8 @@ describe('chain payment parsing (multi-token, USD ledger)', () => {
     )
   })
 
-  it('accepts mainnet-only tokens on a mainnet Circle', () => {
-    const m = makeCircle({ network: 'mainnet' })
+  it('accepts cbBTC, USDT and whETH payments', () => {
+    const m = makeCircle()
     const cb = deploymentOf('cbBTC', 'mainnet')
     const raw = amountForUsd(10, 98765.43, 8, 50)
     const t = tx({
@@ -176,8 +176,19 @@ describe('chain payment parsing (multi-token, USD ledger)', () => {
     const p = parseCirclePayments([t], m, ata)
     expect(p).toHaveLength(1)
     expect(p[0]).toMatchObject({ token: 'cbBTC', decimals: 8, usdValue: 10 })
-    // the same payment on a devnet Circle is rejected (cbBTC is mainnet-only)
-    expect(parseCirclePayments([t], c, ata)).toEqual([])
+    // USDT at its quoted price is accepted
+    const usdt = tx({
+      memo: memo({ token: 'USDT', priceUsd: 1 }),
+      ixs: [splIx(keys[1], ata(keys[0], USDT), 10_000_000n, USDT)],
+    })
+    expect(parseCirclePayments([usdt], m, ata)[0]).toMatchObject({ token: 'USDT', usdValue: 10 })
+    // a memo naming USDT while the transfer moves whETH is rejected
+    const wh = deploymentOf('whETH')
+    const fake = tx({
+      memo: memo({ token: 'USDT', priceUsd: 1 }),
+      ixs: [splIx(keys[1], ata(keys[0], wh.mint!), 10_000_000n, wh.mint!)],
+    })
+    expect(parseCirclePayments([fake], m, ata)).toEqual([])
   })
 
   it('dedupes double payments keeping the earliest', () => {

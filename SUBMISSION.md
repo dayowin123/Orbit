@@ -23,12 +23,12 @@ Orbit turns your Seeker into a dollar savings club: members pay their share in U
 - **Pay-time quotes:** `/simple/price` (USD, `include_last_updated_at`, `precision=full`) prices the chosen token; Orbit converts the dollar share into an exact token amount rounded up to the token's decimals (bigint maths, 0.5% buffer on volatile tokens), shows "1 SOL = $X · Price data by CoinGecko", expires the quote after 60 s and refetches, and flags prices CoinGecko last updated more than 5 minutes ago.
 - **On-chain dollar ledger:** the memo records circle, round, member, USD value, token, CoinGecko price used and quote time; the pot is tracked in dollars.
 - **Pot value card:** contributed USD vs live value now (`/simple/price`), broken down by token and by member.
-- **Price integrity:** each contribution's quoted price is cross-checked against CoinGecko history (`/coins/{id}/market_chart`) and marked ✓ or ⚠.
+- **Price integrity:** each contribution's quoted price is cross-checked against CoinGecko history (`/coins/{id}/market_chart`) and flagged when it is more than 5% off.
 - **Wallet sparklines** (`market_chart`, 7 days), **Prices view** for BTC, ETH, LTC, SOL, SKR and stablecoins (`/coins/markets` with sparklines), `/simple/token_price/solana` and GeckoTerminal onchain prices for long-tail tokens, `/search` for spoken token names.
 - Every mint, CoinGecko id and decimals value was verified against CoinGecko `/coins/{id}` (`detail_platforms.solana`) and mainnet RPC before being hard-coded.
 - All calls go through an open-source proxy (Cloudflare Worker or Render free tier) that allowlists endpoints, caches responses and keeps the API key off the device. Attribution is on every price screen and the widget.
 
-**How it uses Solana Mobile.** Mobile Wallet Adapter for connect and sign-and-send of native SOL and SPL `transferChecked` payments with memos (Seed Vault on Seeker, Fake Wallet for testing); a token registry that gates tokens per network (devnet: SOL + USDC; mainnet adds USDT, cbBTC, whETH); Seeker Genesis Token detection via Token-2022 group-member and metadata-pointer extensions; SKR price on Home and the widget; native widget, local notifications, background chain checks, QR scanning, speech recognition and text-to-speech. No webview.
+**How it uses Solana Mobile.** Mobile Wallet Adapter for connect and sign-and-send of native SOL and SPL `transferChecked` payments with memos (Seed Vault on Seeker, Fake Wallet for testing); Solana mainnet only, paying in USDC, USDT, SOL, cbBTC or whETH; clear connect errors with Retry and a Reset wallet connection in Settings; Seeker Genesis Token detection via Token-2022 group-member and metadata-pointer extensions; SKR price on Home and the widget; native widget, local notifications, background chain checks, QR scanning, speech recognition and text-to-speech. No webview.
 
 **Honest scope.** Litecoin has no Solana token on CoinGecko (only unrelated memecoins use the name), so LTC is shown as a price only, as are native BTC and ETH; members pay with cbBTC / whETH on Solana instead.
 
@@ -46,7 +46,7 @@ Expo SDK 58 · React Native 0.88 · expo-router · @wallet-ui/react-native-web3j
 
 ## Demo video script (≤ 3:00)
 
-Record the phone screen (Seeker or Android with Fake Wallet, **devnet**). Prepare beforehand: two wallets with devnet SOL (and devnet USDC for one), one Circle already created with 3 members starting today, the widget on the home screen.
+Record the phone screen (Seeker or Android with Phantom / Fake Wallet, **mainnet**). Prepare beforehand: two wallets with a little SOL for fees (and a little USDC for one), one Circle already created with 3 members starting today, the widget on the home screen.
 
 | Time      | Show                                                                                                                           | Say                                                                                                                                                            |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,7 +54,7 @@ Record the phone screen (Seeker or Android with Fake Wallet, **devnet**). Prepar
 | 0:15–0:35 | Open app → Home: "Pay-with prices" card                                                                                        | "Circles are set in dollars, like $20 a week. Each of us pays in whatever we hold: USDC, SOL, and on mainnet USDT, Bitcoin and Ether on Solana."               |
 | 0:35–1:00 | Circles → New Circle: name, $1 share, weekly, add member by QR / contact, reorder                                              | "There is no server: the Circle lives in this invite." Show the QR.                                                                                            |
 | 1:00–1:40 | Second phone: Pay your share → pick **SOL** → "1 SOL = $X · Price data by CoinGecko", exact amount, 60 s countdown, memo → MWA | "Orbit pulls the live CoinGecko price, converts my dollar share to the exact SOL amount and writes the price into the memo. The quote refreshes every minute." |
-| 1:40–2:10 | First phone: Pot value card: $ contributed, worth now, by token, by member, "✓ matches CoinGecko"                              | "The pot is tracked in dollars at the moment each person paid, and Orbit checks each price against CoinGecko's history."                                       |
+| 1:40–2:10 | First phone: Pot value card: $ contributed, worth now, by token, by member, "matches CoinGecko"                                | "The pot is tracked in dollars at the moment each person paid, and Orbit checks each price against CoinGecko's history."                                       |
 | 2:10–2:30 | Prices view: BTC, ETH, LTC sparklines; Wallet sparklines                                                                       | "Litecoin has no Solana token, so it is watch-only. Bitcoin and Ether are paid as cbBTC and whETH."                                                            |
 | 2:30–2:50 | Voice: "Pay my circle in USDC" → confirm screen; "Price of litecoin"                                                           | "I can also just ask. Payments always stop at a confirm screen."                                                                                               |
 | 2:50–3:00 | Logo + repo URL                                                                                                                | "Orbit. Save together in dollars, pay in any token, priced by CoinGecko."                                                                                      |
@@ -62,7 +62,7 @@ Record the phone screen (Seeker or Android with Fake Wallet, **devnet**). Prepar
 ## Checklist before submitting
 
 - [ ] Deploy the proxy (Render or Cloudflare) with your CoinGecko Demo key; set its URL in `eas.json` or in app Settings
-- [ ] Build the APK (`BUILD_APK_WINDOWS.md`), test on devnet with Fake Wallet
+- [ ] Build the APK (`BUILD_APK_WINDOWS.md`), test on mainnet with tiny amounts (Phantom or Fake Wallet)
 - [ ] Push the repo to GitHub (`dayowin123/orbit`), create a release, attach the APK
 - [ ] Add screenshots to `docs/screenshots/` and the README
 - [ ] Record and upload the demo video, paste links above and in the README

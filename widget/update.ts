@@ -69,7 +69,7 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
   } catch {}
   if (address) {
     try {
-      const pf = await loadPortfolio(address, settings.network, settings.proxyUrl)
+      const pf = await loadPortfolio(address, settings.proxyUrl)
       snap.walletValue = formatUsd(pf.totalUsd)
       snap.walletChange = pf.totalUsd > 0 ? changeLabel(pf.change24hUsd, pf.change24hPct) : null
       snap.walletUp = pf.change24hUsd >= 0

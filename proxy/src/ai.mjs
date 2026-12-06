@@ -340,7 +340,7 @@ export function systemPrompt(contextJson, now = new Date()) {
     'All money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, coin_search). You can look up ANY coin CoinGecko lists, not only the tokens the app can pay with.',
     "For the user's wallet value, balances and Circles use only the APP CONTEXT below. If the wallet is not connected, say so and ask them to connect it on the Home tab.",
     'To pay a Circle call pay_circle. To send tokens to a contact call send_token. These only open a confirm screen; the user approves in their wallet. Never say a payment is done.',
-    'Payable tokens: devnet USDC and SOL; mainnet USDC, USDT, SOL, cbBTC, whETH. Be factual, no investment advice.',
+    'Orbit runs on Solana mainnet. Payable tokens: USDC, USDT, SOL, cbBTC, whETH. Be factual, no investment advice.',
     `Today is ${now.toISOString().slice(0, 10)} (UTC).`,
     `APP CONTEXT: ${contextJson}`,
   ].join('\n')

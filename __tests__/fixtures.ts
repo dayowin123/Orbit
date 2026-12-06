@@ -16,7 +16,7 @@ export function makeCircle(over: Partial<Circle> = {}): Circle {
     cadence: 'weekly',
     startDate: '2026-12-07',
     members: keys,
-    network: 'devnet',
+    network: 'mainnet',
     ...over,
   }
 }

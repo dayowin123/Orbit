@@ -3,8 +3,9 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import * as Notifications from 'expo-notifications'
 import 'react-native-reanimated'
+import { useFonts } from 'expo-font'
 import { AppProviders } from '@/components/app-providers'
-import { colors } from '@/constants/theme'
+import { colors, fonts } from '@/constants/theme'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
 import { registerBackgroundTask } from '@/services/background'
@@ -12,7 +13,20 @@ import { checkAlerts } from '@/services/alerts'
 import { refreshWidget } from '@/widget/update'
 import { useSettings } from '@/components/settings-provider'
 
+/**
+ * Inter is bundled (assets/fonts, SIL OFL) and also embedded at build time by the expo-font config
+ * plugin, so every label uses it even on phones whose system font is a handwriting style.
+ */
+const FONT_FILES = {
+  [fonts.regular]: require('../assets/fonts/Inter_400Regular.ttf'),
+  [fonts.medium]: require('../assets/fonts/Inter_500Medium.ttf'),
+  [fonts.semibold]: require('../assets/fonts/Inter_600SemiBold.ttf'),
+  [fonts.bold]: require('../assets/fonts/Inter_700Bold.ttf'),
+}
+
 export default function RootLayout() {
+  const [loaded, error] = useFonts(FONT_FILES)
+  if (!loaded && !error) return null
   return (
     <AppProviders>
       <Boot />
@@ -20,6 +34,8 @@ export default function RootLayout() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.bg },
           headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17 },
+          headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
@@ -32,6 +48,8 @@ export default function RootLayout() {
         <Stack.Screen name="prices" options={{ title: 'Prices' }} />
         <Stack.Screen name="coin/[id]" options={{ title: 'Coin' }} />
         <Stack.Screen name="token/[address]" options={{ title: 'Token check' }} />
+        <Stack.Screen name="convert" options={{ title: 'Convert' }} />
+        <Stack.Screen name="profile" options={{ title: 'Profile' }} />
       </Stack>
       <StatusBar style="light" />
     </AppProviders>
@@ -73,7 +91,7 @@ function Boot() {
 
   useEffect(() => {
     refreshWidget().catch(() => {})
-  }, [address, circles, settings.network])
+  }, [address, circles])
 
   return null
 }

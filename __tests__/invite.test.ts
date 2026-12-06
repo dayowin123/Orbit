@@ -74,6 +74,8 @@ describe('invite encode/decode', () => {
     expect(c.amountUsd).toBe(15)
     expect(c.name).toBe('Old Circle')
     expect(c).not.toHaveProperty('mint')
+    // Orbit is mainnet-only: an old devnet invite opens as a mainnet Circle
+    expect(c.network).toBe('mainnet')
   })
 
   it('generates ids in the memo-safe alphabet', () => {

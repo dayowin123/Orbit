@@ -4,7 +4,10 @@ import { Alert, Linking, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import * as Clipboard from 'expo-clipboard'
 import { Attribution, Body, Button, Card, H1, H2, Muted, Row, Screen } from '@/components/ui'
-import { colors } from '@/constants/theme'
+import { Avatar } from '@/components/avatar'
+import { Icon } from '@/components/icon'
+import { useProfile } from '@/services/profile'
+import { colors, space } from '@/constants/theme'
 import {
   useCirclePayments,
   useCircles,
@@ -21,7 +24,7 @@ import { buildInviteUrl } from '@/lib/circle/invite'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { formatUnits } from '@/lib/quote'
 import { shortAddress } from '@/lib/address'
-import { NETWORKS } from '@/lib/config'
+import { explorerTxUrl } from '@/lib/config'
 import { getPayToken, tokensFor } from '@/lib/tokens'
 
 export default function CircleScreen() {
@@ -31,7 +34,8 @@ export default function CircleScreen() {
   const { labels } = useLabels()
   const me = useWalletAddress()
   const circle = circles.find((c) => c.id === id)
-  const market = useMarket(circle?.network)
+  const market = useMarket()
+  const profile = useProfile()
   const payments = useCirclePayments(circle)
   const histories = usePriceHistories(
     (payments.data ?? []).map((p) => getPayToken(p.token)?.coingeckoId).filter((x): x is string => !!x),
@@ -54,6 +58,13 @@ export default function CircleScreen() {
   const round = info.round
   const status = roundStatus(circle, payments.data ?? [], round)
   const name = (a: string) => (a === me ? 'You' : (labels[a] ?? shortAddress(a)))
+  // The user's own avatar next to their name; other members get a neutral placeholder.
+  const mark = (address: string) =>
+    address === me ? (
+      <Avatar id={profile.avatar} size={22} />
+    ) : (
+      <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.cardAlt }} />
+    )
   const pot = potUsd(circle)
   const summary = potSummary(status.paid, pot, market.data ?? null)
   const priceCheckOf = (p: (typeof status.paid)[number]) =>
@@ -62,18 +73,17 @@ export default function CircleScreen() {
     summary.currentUsd !== null && summary.contributedUsd > 0 ? summary.currentUsd - summary.contributedUsd : null
   const iOwe = !!me && info.stage !== 'completed' && status.unpaid.includes(me)
   const inviteUrl = buildInviteUrl(circle)
-  const cluster = circle.network === 'devnet' ? '?cluster=devnet' : ''
 
   return (
     <Screen>
       <H1>{circle.name}</H1>
       <Muted>
-        {formatUsd(circle.amountUsd)} {circle.cadence} · {circle.members.length} members ·{' '}
-        {NETWORKS[circle.network].label}
+        {formatUsd(circle.amountUsd)} {circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} ·{' '}
+        {circle.members.length} members · Solana mainnet
       </Muted>
       <Muted>
         Pay in{' '}
-        {tokensFor(circle.network)
+        {tokensFor()
           .map((t) => t.symbol)
           .join(', ')}{' '}
         at the live CoinGecko price.
@@ -108,7 +118,10 @@ export default function CircleScreen() {
             }
           />
         ) : me && info.recipient !== me && !status.unpaid.includes(me) && circle.members.includes(me) ? (
-          <Body style={{ color: colors.green }}>✓ You have paid this round</Body>
+          <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+            <Icon name="check" size={16} color={colors.green} />
+            <Body style={{ color: colors.green }}>You have paid this round</Body>
+          </Row>
         ) : null}
       </Card>
 
@@ -156,9 +169,9 @@ export default function CircleScreen() {
                   {formatTokenAmount(Number(formatUnits(p.amountRaw, p.decimals)), p.token)} @ $
                   {p.priceUsd.toLocaleString('en-US', { maximumFractionDigits: 6 })}
                   {check.status === 'ok'
-                    ? ' · ✓ matches CoinGecko'
+                    ? ' · matches CoinGecko'
                     : check.status === 'mismatch'
-                      ? ` · ⚠ ${(check.deviation * 100).toFixed(1)}% off CoinGecko ($${check.refPrice.toLocaleString('en-US', { maximumFractionDigits: 6 })})`
+                      ? ` · ${(check.deviation * 100).toFixed(1)}% off CoinGecko ($${check.refPrice.toLocaleString('en-US', { maximumFractionDigits: 6 })})`
                       : ''}
                 </Muted>
               )
@@ -166,9 +179,6 @@ export default function CircleScreen() {
           </View>
         ))}
         {!summary.byMember.length ? <Muted>No contributions yet this round.</Muted> : null}
-        {circle.network === 'devnet' ? (
-          <Muted>Devnet: test SOL and USDC are valued at real CoinGecko prices for the demo.</Muted>
-        ) : null}
       </Card>
 
       <Card>
@@ -180,18 +190,21 @@ export default function CircleScreen() {
         </Row>
         {status.paid.map((p) => (
           <Row key={p.payer}>
-            <Body style={{ color: colors.green }}>
-              ✓ {name(p.payer)} · {formatUsd(p.usdValue)} in {p.token}
-            </Body>
-            <Muted onPress={() => Linking.openURL(`https://explorer.solana.com/tx/${p.signature}${cluster}`)}>
-              view tx
-            </Muted>
+            <Row style={{ justifyContent: 'flex-start', gap: space.sm, flex: 1 }}>
+              {mark(p.payer)}
+              <Body style={{ flex: 1 }}>
+                {name(p.payer)} · {formatUsd(p.usdValue)} in {p.token}
+              </Body>
+              <Icon name="check" size={16} color={colors.green} />
+            </Row>
+            <Muted onPress={() => Linking.openURL(explorerTxUrl(p.signature))}>view tx</Muted>
           </Row>
         ))}
         {status.unpaid.map((a) => (
-          <Body key={a} style={{ color: colors.muted }}>
-            ○ {name(a)}
-          </Body>
+          <Row key={a} style={{ justifyContent: 'flex-start', gap: space.sm }}>
+            {mark(a)}
+            <Body style={{ color: colors.muted }}>{name(a)} · not paid yet</Body>
+          </Row>
         ))}
         {payments.error ? <Muted>Could not read the chain right now. Pull down later.</Muted> : null}
         <Button title="Refresh from chain" variant="secondary" onPress={() => payments.refetch()} />
@@ -204,9 +217,16 @@ export default function CircleScreen() {
           const done = (payments.data ?? []).filter((p) => p.round === r).length
           return (
             <Row key={r}>
-              <Body style={r === round && info.stage === 'active' ? { color: colors.accent } : undefined}>
-                {r}. {name(recipientForRound(circle, r))}
-              </Body>
+              <Row style={{ justifyContent: 'flex-start', gap: space.sm, flex: 1 }}>
+                {mark(recipientForRound(circle, r))}
+                <Body
+                  style={
+                    r === round && info.stage === 'active' ? { color: colors.accent, fontWeight: '600' } : undefined
+                  }
+                >
+                  {r}. {name(recipientForRound(circle, r))}
+                </Body>
+              </Row>
               <Muted>
                 {roundDueDate(circle, r).toDateString().slice(4)} · {done}/{circle.members.length - 1} paid
               </Muted>
@@ -218,17 +238,19 @@ export default function CircleScreen() {
       <Card style={{ alignItems: 'center' }}>
         <H2>Invite members</H2>
         <Muted>Members scan this in Orbit to add the Circle. The QR holds the full Circle: no server needed.</Muted>
-        <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12 }}>
+        <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12, marginVertical: space.sm }}>
           <QRCode value={inviteUrl} size={220} ecl="M" />
         </View>
-        <Row style={{ gap: 8 }}>
+        <Row style={{ gap: space.sm }}>
           <Button
             title="Share link"
+            icon="share"
             variant="secondary"
             onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${inviteUrl}` })}
           />
           <Button
             title="Copy"
+            icon="copy"
             variant="secondary"
             onPress={async () => {
               await Clipboard.setStringAsync(inviteUrl)

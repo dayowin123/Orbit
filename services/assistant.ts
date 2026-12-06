@@ -2,7 +2,6 @@ import { Intent, matchContact } from '@/lib/intents'
 import { Circle } from '@/lib/circle/types'
 import { currentRound, daysUntil, nextPayout, payersForRound } from '@/lib/circle/rounds'
 import { formatUsd, spokenUsd, usd24hChange, usdPrice } from '@/lib/pricing'
-import { NetworkId } from '@/lib/config'
 import { resolvePayToken, tokensFor } from '@/lib/tokens'
 import { CoinGeckoClient, SYMBOL_TO_ID } from './coingecko'
 import { loadPortfolio } from './portfolio'
@@ -10,7 +9,6 @@ import { AddressBookEntry } from './contacts'
 
 export interface AssistantContext {
   address: string | null
-  network: NetworkId
   proxyUrl: string
   circles: Circle[]
   addressBook: AddressBookEntry[]
@@ -51,7 +49,7 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
 
     case 'wallet_worth': {
       if (!ctx.address) return say('Connect your wallet first, then ask me again.')
-      const pf = await loadPortfolio(ctx.address, ctx.network, ctx.proxyUrl)
+      const pf = await loadPortfolio(ctx.address, ctx.proxyUrl)
       return {
         text: `Your wallet is worth ${formatUsd(pf.totalUsd)}.`,
         speech: `Your wallet is worth about ${spokenUsd(pf.totalUsd)}.`,
@@ -117,10 +115,10 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
       const { c, info } = owed[0]
       let token = 'USDC'
       if (intent.token) {
-        const t = resolvePayToken(intent.token, c.network)
+        const t = resolvePayToken(intent.token)
         if (!t)
           return say(
-            `${intent.token} can't be used on ${c.network}. You can pay with ${tokensFor(c.network)
+            `${intent.token} can't be used for Circles. You can pay with ${tokensFor()
               .map((x) => x.symbol)
               .join(', ')}.`,
           )
@@ -138,12 +136,12 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
 
     case 'send': {
       if (!ctx.address) return say('Connect your wallet first.')
-      const tok = resolvePayToken(intent.token, ctx.network)
+      const tok = resolvePayToken(intent.token)
       if (!tok)
         return say(
-          `I can send ${tokensFor(ctx.network)
+          `I can send ${tokensFor()
             .map((x) => x.symbol)
-            .join(', ')} on ${ctx.network}.`,
+            .join(', ')}.`,
         )
       const matches = matchContact(intent.to, ctx.addressBook)
       const unique = [...new Map(matches.map((m) => [m.address, m])).values()]

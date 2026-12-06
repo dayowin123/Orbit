@@ -57,6 +57,24 @@ export class CoinGeckoClient {
     })
   }
 
+  /**
+   * /simple/price in any vs_currencies (converter): ids x currencies in one call.
+   * Returns e.g. { solana: { usd: 62.2, eur: 57.5, last_updated_at: 1796589670 } }.
+   */
+  simplePriceIn(ids: string[], vs: string[]): Promise<Record<string, Record<string, number>>> {
+    return this.get('/simple/price', {
+      ids: [...new Set(ids)].join(','),
+      vs_currencies: [...new Set(vs.map((v) => v.toLowerCase()))].join(','),
+      include_last_updated_at: 'true',
+      precision: 'full',
+    })
+  }
+
+  /** /simple/supported_vs_currencies: every currency CoinGecko quotes coins in (usd, eur, gbp, btc, xau, ...). */
+  supportedVsCurrencies(): Promise<string[]> {
+    return this.get<string[]>('/simple/supported_vs_currencies')
+  }
+
   /** /simple/token_price/solana keyed by mint address (USD). */
   tokenPrices(mints: string[]): Promise<SimplePrice> {
     return this.get<SimplePrice>('/simple/token_price/solana', {
@@ -76,7 +94,7 @@ export class CoinGeckoClient {
     })
   }
 
-  /** /coins/{id}/market_chart: 7-day sparkline per held token (Wallet) and price history for quote cross-checks. */
+  /** /coins/{id}/market_chart: coin-page chart (1D/7D/1M/1Y), Wallet sparklines and quote cross-checks. */
   marketChart(id: string, days: number): Promise<MarketChart> {
     if (!/^[a-z0-9-]{1,80}$/.test(id)) return Promise.reject(new Error('Invalid coin id'))
     return this.get<MarketChart>(`/coins/${id}/market_chart`, { vs_currency: 'usd', days: String(days) })

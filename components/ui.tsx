@@ -1,53 +1,144 @@
-import React, { PropsWithChildren } from 'react'
+import React, { PropsWithChildren, ReactNode } from 'react'
 import {
   ActivityIndicator,
   Linking,
   Pressable,
+  Text as RNText,
+  TextInput as RNTextInput,
   ScrollView,
   StyleProp,
   StyleSheet,
-  Text,
-  TextInput,
   TextInputProps,
+  TextProps,
+  TextStyle,
   View,
   ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { colors, space } from '@/constants/theme'
+import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/theme'
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
+import { Icon, IconName } from './icon'
 
-export function Screen({
-  children,
-  scroll = true,
-  onRefresh,
-}: PropsWithChildren<{ scroll?: boolean; onRefresh?: () => void }>) {
+/**
+ * App text. Always renders in the bundled Inter font (some phones, e.g. Samsung with a handwriting
+ * system font, would otherwise draw every label in that font). fontWeight is mapped to the matching
+ * Inter family because Android ignores weights for custom fonts. An explicit fontFamily (monospace) wins.
+ */
+export function Text({ style, ...rest }: TextProps) {
+  const flat = (StyleSheet.flatten(style) ?? {}) as TextStyle
+  const { fontWeight, fontFamily, ...others } = flat
+  return (
+    <RNText
+      {...rest}
+      style={[
+        { color: colors.text, fontSize: type.body.fontSize },
+        others,
+        { fontFamily: fontFamily ?? fontForWeight(fontWeight) },
+      ]}
+    />
+  )
+}
+
+export function TextInput(props: TextInputProps) {
+  return (
+    <RNTextInput placeholderTextColor={colors.faint} {...props} style={[{ fontFamily: fonts.regular }, props.style]} />
+  )
+}
+
+export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
   const body = <View style={styles.body}>{children}</View>
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      {scroll ? <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>{body}</ScrollView> : body}
+      {scroll ? (
+        <ScrollView contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
     </SafeAreaView>
   )
 }
 
-export function H1({ children }: PropsWithChildren) {
-  return <Text style={styles.h1}>{children}</Text>
+export function Display({
+  children,
+  style,
+  numberOfLines,
+}: PropsWithChildren<{ style?: StyleProp<TextStyle>; numberOfLines?: number }>) {
+  return (
+    <Text style={[styles.display, style]} numberOfLines={numberOfLines} adjustsFontSizeToFit={!!numberOfLines}>
+      {children}
+    </Text>
+  )
 }
-export function H2({ children }: PropsWithChildren) {
-  return <Text style={styles.h2}>{children}</Text>
+export function H1({ children, style }: PropsWithChildren<{ style?: StyleProp<TextStyle> }>) {
+  return <Text style={[styles.h1, style]}>{children}</Text>
 }
-export function Muted({ children, style, onPress }: PropsWithChildren<{ style?: any; onPress?: () => void }>) {
+export function H2({ children, style }: PropsWithChildren<{ style?: StyleProp<TextStyle> }>) {
+  return <Text style={[styles.h2, style]}>{children}</Text>
+}
+export function Label({ children, style }: PropsWithChildren<{ style?: StyleProp<TextStyle> }>) {
+  return <Text style={[styles.label, style]}>{children}</Text>
+}
+export function Muted({
+  children,
+  style,
+  onPress,
+  numberOfLines,
+}: PropsWithChildren<{ style?: StyleProp<TextStyle>; onPress?: () => void; numberOfLines?: number }>) {
   return (
     <Text
-      style={[styles.muted, style, onPress && { textDecorationLine: 'underline' }]}
+      style={[styles.muted, onPress && { color: colors.accent }, style]}
       onPress={onPress}
+      numberOfLines={numberOfLines}
       accessibilityRole={onPress ? 'link' : undefined}
     >
       {children}
     </Text>
   )
 }
-export function Body({ children, style }: PropsWithChildren<{ style?: any }>) {
-  return <Text style={[styles.text, style]}>{children}</Text>
+export function Body({
+  children,
+  style,
+  numberOfLines,
+}: PropsWithChildren<{ style?: StyleProp<TextStyle>; numberOfLines?: number }>) {
+  return (
+    <Text style={[styles.text, style]} numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  )
+}
+/** Numbers (prices, amounts): tabular figures so digits line up and do not jump while refreshing. */
+export function Num({
+  children,
+  style,
+  numberOfLines,
+}: PropsWithChildren<{ style?: StyleProp<TextStyle>; numberOfLines?: number }>) {
+  return (
+    <Text style={[styles.text, styles.tabular, style]} numberOfLines={numberOfLines}>
+      {children}
+    </Text>
+  )
+}
+
+/** A 24h (or any) percent change. Green and red are used only for price moves. */
+export function Change({
+  pct,
+  suffix,
+  style,
+}: {
+  pct: number | null | undefined
+  suffix?: string
+  style?: StyleProp<TextStyle>
+}) {
+  if (pct == null || !Number.isFinite(pct)) return null
+  const up = pct >= 0
+  return (
+    <Text style={[styles.small, styles.tabular, { color: up ? colors.green : colors.red }, style]}>
+      {up ? '+' : '−'}
+      {Math.abs(pct).toFixed(2)}%{suffix ? ` ${suffix}` : ''}
+    </Text>
+  )
 }
 
 export function Card({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
@@ -58,45 +149,125 @@ export function Row({ children, style }: PropsWithChildren<{ style?: StyleProp<V
   return <View style={[styles.row, style]}>{children}</View>
 }
 
+export function Divider() {
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: space.xs }} />
+}
+
+/** Section title with an optional action on the right ("See all"). */
+export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <Row style={{ marginTop: space.sm }}>
+      <H2>{title}</H2>
+      {action && onAction ? (
+        <Pressable onPress={onAction} hitSlop={8} accessibilityRole="button">
+          <Text style={[styles.small, { color: colors.accent }]}>{action}</Text>
+        </Pressable>
+      ) : null}
+    </Row>
+  )
+}
+
 export function Button({
   title,
   onPress,
   variant = 'primary',
   disabled,
   loading,
+  icon,
   accessibilityLabel,
+  style,
 }: {
   title: string
   onPress: () => void
-  variant?: 'primary' | 'secondary' | 'danger'
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'
   disabled?: boolean
   loading?: boolean
+  icon?: IconName
   accessibilityLabel?: string
+  style?: StyleProp<ViewStyle>
 }) {
-  const bg = variant === 'primary' ? colors.accent : variant === 'danger' ? '#3A1A1F' : colors.cardAlt
+  const bg =
+    variant === 'primary'
+      ? colors.accent
+      : variant === 'ghost'
+        ? 'transparent'
+        : variant === 'danger'
+          ? colors.card
+          : colors.cardAlt
+  const fg = variant === 'primary' ? colors.onAccent : variant === 'danger' ? colors.red : colors.text
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [
+        styles.button,
+        { backgroundColor: bg, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        variant === 'danger' && { borderWidth: 1, borderColor: colors.border },
+        style,
+      ]}
     >
       {loading ? (
-        <ActivityIndicator color={colors.text} />
+        <ActivityIndicator color={fg} />
       ) : (
-        <Text style={[styles.buttonText, variant === 'danger' && { color: colors.red }]}>{title}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          {icon ? <Icon name={icon} size={18} color={fg} /> : null}
+          <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>
+        </View>
       )}
     </Pressable>
   )
 }
 
-export function Field(props: TextInputProps & { label: string }) {
-  const { label, style, ...rest } = props
+/** Round icon-only button (36dp, 44dp touch area). */
+export function IconButton({
+  name,
+  onPress,
+  label,
+  active,
+  size = 36,
+  disabled,
+}: {
+  name: IconName
+  onPress: () => void
+  label: string
+  active?: boolean
+  size?: number
+  disabled?: boolean
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: active ? colors.accent : colors.cardAlt,
+        opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+      })}
+    >
+      <Icon name={name} size={Math.round(size * 0.5)} color={active ? colors.onAccent : colors.text} />
+    </Pressable>
+  )
+}
+
+export function Field(props: TextInputProps & { label?: string; right?: ReactNode; left?: ReactNode }) {
+  const { label, style, right, left, ...rest } = props
   return (
     <View style={{ gap: 6 }}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput placeholderTextColor={colors.muted} style={[styles.input, style]} {...rest} />
+      {label ? <Label>{label}</Label> : null}
+      <View style={styles.inputWrap}>
+        {left}
+        <TextInput style={[styles.input, style]} {...rest} />
+        {right}
+      </View>
     </View>
   )
 }
@@ -109,10 +280,40 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
       onPress={onPress}
       style={[styles.chip, active && { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
     >
-      <Text numberOfLines={1} style={[styles.text, { fontSize: 14 }]}>
+      <Text numberOfLines={1} style={[styles.small, { fontWeight: '500', color: active ? colors.text : colors.muted }]}>
         {label}
       </Text>
     </Pressable>
+  )
+}
+
+/** Compact segmented control (chart ranges, sort order). */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: readonly { value: T; label: string }[]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <View style={styles.segmented}>
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segment, on && { backgroundColor: colors.cardAlt }]}
+          >
+            <Text style={[styles.small, { fontWeight: '600', color: on ? colors.text : colors.muted }]}>{o.label}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
   )
 }
 
@@ -143,55 +344,111 @@ export function Attribution({ onchain }: { onchain?: boolean }) {
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null
   const msg = error instanceof Error ? error.message : String(error)
-  return <Text style={{ color: colors.red }}>{msg}</Text>
+  return <Text style={[styles.small, { color: colors.red }]}>{msg}</Text>
+}
+
+/** A clear error with a Retry button (wallet connect, price service). */
+export function ErrorCard({
+  title,
+  message,
+  onRetry,
+  retryLabel = 'Retry',
+  secondary,
+}: {
+  title: string
+  message: string
+  onRetry?: () => void
+  retryLabel?: string
+  secondary?: { label: string; onPress: () => void }
+}) {
+  return (
+    <View style={styles.errorCard} accessibilityRole="alert">
+      <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+        <Icon name="alert" size={18} color={colors.red} />
+        <Text style={[styles.text, { fontWeight: '600', flex: 1 }]}>{title}</Text>
+      </Row>
+      <Text style={styles.muted}>{message}</Text>
+      {onRetry || secondary ? (
+        <Row style={{ gap: space.sm }}>
+          {onRetry ? <Button title={retryLabel} icon="refresh" onPress={onRetry} style={{ flex: 1 }} /> : null}
+          {secondary ? (
+            <Button title={secondary.label} variant="secondary" onPress={secondary.onPress} style={{ flex: 1 }} />
+          ) : null}
+        </Row>
+      ) : null}
+    </View>
+  )
 }
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   body: { padding: space.lg, gap: space.md },
-  h1: { color: colors.text, fontSize: 28, fontWeight: '700' },
-  h2: { color: colors.text, fontSize: 18, fontWeight: '600' },
-  text: { color: colors.text, fontSize: 16 },
-  muted: { color: colors.muted, fontSize: 14 },
-  label: { color: colors.muted, fontSize: 13, textTransform: 'uppercase', letterSpacing: 0.5 },
+  display: { ...type.display, color: colors.text, fontVariant: ['tabular-nums'] },
+  h1: { ...type.h1, color: colors.text },
+  h2: { ...type.h2, color: colors.text },
+  text: { ...type.body, color: colors.text },
+  small: { ...type.small, color: colors.text },
+  muted: { ...type.small, color: colors.muted },
+  label: { ...type.label, color: colors.muted, textTransform: 'uppercase' },
+  tabular: { fontVariant: ['tabular-nums'] },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 16,
+    borderRadius: radius.lg,
     padding: space.lg,
     gap: space.sm,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   button: {
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: space.lg,
     alignItems: 'center',
     minHeight: 48,
     justifyContent: 'center',
   },
-  buttonText: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  input: {
+  buttonText: { fontSize: 15, fontFamily: fonts.semibold },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.cardAlt,
-    color: colors.text,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 16,
-    borderWidth: 1,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
+    paddingHorizontal: space.md,
+    gap: space.sm,
+    minHeight: 48,
   },
+  input: { flex: 1, color: colors.text, fontSize: 15, paddingVertical: 10 },
   // alignSelf/flexGrow keep chips pill-sized inside horizontal ScrollViews (which stretch children by default)
   chip: {
     alignSelf: 'center',
     flexGrow: 0,
     flexShrink: 0,
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     backgroundColor: colors.card,
   },
-  attribution: { color: colors.muted, fontSize: 12, textDecorationLine: 'underline' },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.bg,
+    borderRadius: radius.sm + 2,
+    padding: 3,
+    gap: 2,
+    alignSelf: 'flex-start',
+  },
+  segment: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.sm },
+  attribution: { ...type.small, fontSize: 12, color: colors.faint, textDecorationLine: 'underline' },
+  errorCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    padding: space.lg,
+    gap: space.sm,
+    borderWidth: 1,
+    borderColor: '#4A2326',
+  },
 })

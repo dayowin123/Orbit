@@ -1,42 +1,65 @@
 import * as Clipboard from 'expo-clipboard'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { Alert, Linking, RefreshControl, ScrollView, View } from 'react-native'
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Attribution, Body, Button, Card, H1, H2, Muted, Row, styles } from '@/components/ui'
+import { useRouter } from 'expo-router'
+import {
+  Attribution,
+  Body,
+  Button,
+  Card,
+  Change,
+  Display,
+  Divider,
+  H1,
+  Muted,
+  Num,
+  Row,
+  SectionHeader,
+  styles,
+  Text,
+} from '@/components/ui'
 import { ConnectCard } from '@/components/connect-card'
-import { colors } from '@/constants/theme'
-import { useSettings } from '@/components/settings-provider'
+import { Icon } from '@/components/icon'
+import { Sparkline } from '@/components/sparkline'
+import { colors, space } from '@/constants/theme'
 import { useGenesis, useMarketChart, usePortfolio, useWalletAddress } from '@/services/hooks'
 import { PricedHolding } from '@/services/portfolio'
-import { Sparkline } from '@/components/sparkline'
+import { resetWalletConnection } from '@/services/wallet'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { seriesValues } from '@/lib/sparkline'
 import { shortAddress } from '@/lib/address'
-import { useRouter } from 'expo-router'
 
 /** One holding with its 7-day CoinGecko sparkline (/coins/{id}/market_chart?days=7). */
-function HoldingRow({ h }: { h: PricedHolding }) {
+function HoldingRow({ h, onPress }: { h: PricedHolding; onPress?: () => void }) {
   const chart = useMarketChart(h.amount > 0 && h.coinId && !h.coinId.startsWith('mint:') ? h.coinId : null, 7)
   return (
-    <Row style={{ paddingVertical: 6 }}>
-      <View style={{ flex: 1 }}>
-        <Body>{h.symbol}</Body>
-        <Muted>
-          {formatTokenAmount(h.amount)}
-          {h.priceUsd !== null ? ` · ${formatUsd(h.priceUsd)}` : ' · no price'}
-          {h.source === 'geckoterminal' ? ' · onchain' : ''}
-        </Muted>
-      </View>
-      {chart.data ? <Sparkline values={seriesValues(chart.data.prices)} width={72} height={28} /> : null}
-      <Body>{h.valueUsd !== null ? formatUsd(h.valueUsd) : '—'}</Body>
-    </Row>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => ({ paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}
+    >
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Body style={{ fontWeight: '600' }}>{h.symbol}</Body>
+          <Muted>
+            {formatTokenAmount(h.amount)}
+            {h.source === 'geckoterminal' ? ' · onchain price' : h.priceUsd === null ? ' · no price' : ''}
+          </Muted>
+        </View>
+        {chart.data ? <Sparkline values={seriesValues(chart.data.prices)} width={64} height={26} /> : null}
+        <View style={{ alignItems: 'flex-end', minWidth: 92 }}>
+          <Num>{h.valueUsd !== null ? formatUsd(h.valueUsd) : '—'}</Num>
+          <Change pct={h.change24hPct} />
+        </View>
+      </Row>
+    </Pressable>
   )
 }
 
 export default function WalletScreen() {
   const address = useWalletAddress()
   const { disconnect } = useMobileWallet()
-  const { settings } = useSettings()
   const portfolio = usePortfolio()
   const genesis = useGenesis()
   const router = useRouter()
@@ -44,7 +67,7 @@ export default function WalletScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48 }]}
+        contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
         refreshControl={
           <RefreshControl
             tintColor={colors.text}
@@ -60,53 +83,63 @@ export default function WalletScreen() {
           <ConnectCard />
         ) : (
           <>
-            <Card>
+            <Card style={{ gap: space.xs }}>
               <Row>
-                <Muted>{settings.network}</Muted>
-                <Muted
+                <Muted>Solana mainnet</Muted>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Copy address"
+                  hitSlop={8}
                   onPress={async () => {
                     await Clipboard.setStringAsync(address)
                     Alert.alert('Copied', 'Address copied')
                   }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
                 >
-                  {shortAddress(address, 6)} ⧉
-                </Muted>
+                  <Muted>{shortAddress(address, 6)}</Muted>
+                  <Icon name="copy" size={14} color={colors.muted} />
+                </Pressable>
               </Row>
-              <H1>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : '…'}</H1>
-              {settings.network === 'devnet' ? (
-                <Muted>Devnet: test SOL and USDC are valued at real CoinGecko prices.</Muted>
+              <Display>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : '…'}</Display>
+              {portfolio.data && portfolio.data.totalUsd > 0 ? (
+                <Change pct={portfolio.data.change24hPct} suffix="24h" />
               ) : null}
-              {genesis.data?.length ? <Body style={{ color: colors.amber }}>◆ Seeker Genesis Token holder</Body> : null}
+              {genesis.data?.length ? (
+                <Row style={{ justifyContent: 'flex-start', gap: 6, marginTop: space.xs }}>
+                  <Icon name="shield" size={14} color={colors.amber} />
+                  <Text style={{ fontSize: 13, color: colors.amber, fontWeight: '500' }}>
+                    Seeker Genesis Token holder
+                  </Text>
+                </Row>
+              ) : null}
             </Card>
-            <Card>
-              <H2>Holdings</H2>
-              {portfolio.isLoading ? <Muted>Loading…</Muted> : null}
-              {portfolio.data?.holdings.map((h) => (
-                <HoldingRow key={h.mint} h={h} />
-              ))}
-              <Muted>Lines show the last 7 days of CoinGecko prices.</Muted>
-              {portfolio.error ? <Muted>Could not load holdings: {(portfolio.error as Error).message}</Muted> : null}
-            </Card>
-            {settings.network === 'devnet' ? (
-              <Card>
-                <H2>Test funds (devnet, free)</H2>
-                <Muted>
-                  Get devnet SOL for fees, then devnet USDC from Circle&apos;s faucet (choose Solana Devnet).
-                </Muted>
-                <Button
-                  title="Devnet SOL faucet"
-                  variant="secondary"
-                  onPress={() => Linking.openURL('https://faucet.solana.com')}
-                />
-                <Button
-                  title="Devnet USDC faucet (Circle)"
-                  variant="secondary"
-                  onPress={() => Linking.openURL('https://faucet.circle.com')}
-                />
+            <View style={{ gap: space.sm }}>
+              <SectionHeader title="Holdings" action="All prices" onAction={() => router.push('/prices')} />
+              <Card style={{ paddingVertical: space.xs }}>
+                {portfolio.isLoading ? <Muted>Loading…</Muted> : null}
+                {portfolio.data?.holdings.map((h, i) => (
+                  <View key={h.mint}>
+                    {i ? <Divider /> : null}
+                    <HoldingRow
+                      h={h}
+                      onPress={
+                        h.coinId && !h.coinId.startsWith('mint:') ? () => router.push(`/coin/${h.coinId}`) : undefined
+                      }
+                    />
+                  </View>
+                ))}
+                {portfolio.error ? <Muted>Could not load holdings: {(portfolio.error as Error).message}</Muted> : null}
               </Card>
-            ) : null}
-            <Button title="Prices: BTC, ETH, LTC and more" variant="secondary" onPress={() => router.push('/prices')} />
-            <Button title="Disconnect" variant="danger" onPress={() => disconnect()} />
+              <Muted style={{ fontSize: 11 }}>
+                Lines show the last 7 days of CoinGecko prices. Keep a little SOL for network fees.
+              </Muted>
+            </View>
+            <Button
+              title="Disconnect"
+              variant="danger"
+              icon="logout"
+              onPress={() => resetWalletConnection(disconnect)}
+            />
           </>
         )}
         <Attribution onchain={portfolio.data?.usedOnchain} />

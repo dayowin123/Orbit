@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { PropsWithChildren, useEffect, useMemo } from 'react'
+import { PropsWithChildren, useEffect } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { PublicKey } from '@solana/web3.js'
 import {
@@ -8,14 +8,17 @@ import {
   WalletAuthorization,
   WalletAuthorizationCache,
 } from '@wallet-ui/react-native-web3js'
-import { SettingsProvider, useSettings } from '@/components/settings-provider'
-import { NETWORKS, NetworkId } from '@/lib/config'
+import { SettingsProvider } from '@/components/settings-provider'
+import { RPC_URL, SOLANA_CHAIN } from '@/lib/config'
+import { LEGACY_WALLET_KEYS } from '@/lib/settings'
+import { CONNECTION_CONFIG } from '@/services/solana'
 import { saveWalletAddress } from '@/services/storage'
 
 /**
- * MWA app identity. `uri` must be an absolute https URL and `icon` a path relative to it;
- * this resolves to https://github.com/dayowin123/Orbit/raw/main/assets/images/icon.png
- * (the old "favicon.png" resolved to a 404).
+ * MWA app identity (same shape as the Solana Mobile Expo template): `uri` is an absolute https URL
+ * and `icon` a path relative to it, which resolves to
+ * https://github.com/dayowin123/Orbit/raw/main/assets/images/icon.png. Wallets show this name/icon
+ * on the approval sheet; Phantom keys its "connected apps" list by the uri.
  */
 export const APP_IDENTITY = {
   name: 'Orbit',
@@ -24,56 +27,73 @@ export const APP_IDENTITY = {
 }
 
 /**
- * One authorization cache per network. The library default shares one cache for every chain,
- * so after switching Devnet <-> Mainnet the wallet was sent an auth token issued for the other
- * network, which wallets can reject or ignore.
+ * Saved wallet authorization (auth token + accounts) for mainnet. The key is versioned: v2 started
+ * with the mainnet-only build, so auth tokens issued to the old devnet/mainnet switcher are never
+ * replayed to the wallet. Old keys are deleted on start (see LEGACY_WALLET_KEYS).
  */
-function createChainCache(network: NetworkId): WalletAuthorizationCache {
-  const key = `orbit.mwa.auth.${network}.v1`
-  return {
-    async get() {
-      const raw = await AsyncStorage.getItem(key)
-      if (!raw) return undefined
-      try {
-        return JSON.parse(raw, (k, v) =>
-          k === 'publicKey' && typeof v === 'string' ? new PublicKey(v) : v,
-        ) as WalletAuthorization
-      } catch {
-        return undefined
-      }
-    },
-    async set(value: WalletAuthorization | undefined) {
-      await AsyncStorage.setItem(key, JSON.stringify(value))
-    },
-    async clear() {
-      await AsyncStorage.removeItem(key)
-    },
+export const WALLET_AUTH_KEY = 'orbit.mwa.auth.mainnet.v2'
+
+/** Revives PublicKey fields (`publicKey` and `address`) that JSON turned into base58 strings. */
+function revive(k: string, v: unknown) {
+  if ((k === 'publicKey' || k === 'address') && typeof v === 'string') {
+    try {
+      return new PublicKey(v)
+    } catch {
+      return v
+    }
   }
+  return v
 }
+
+const walletCache: WalletAuthorizationCache = {
+  async get() {
+    const raw = await AsyncStorage.getItem(WALLET_AUTH_KEY)
+    if (!raw) return undefined
+    try {
+      const auth = JSON.parse(raw, revive) as WalletAuthorization
+      // A malformed record is worse than none: drop it and start a fresh connect.
+      if (!auth?.authToken || !auth.selectedAccount?.publicKey) throw new Error('bad auth record')
+      return auth
+    } catch {
+      await AsyncStorage.removeItem(WALLET_AUTH_KEY)
+      return undefined
+    }
+  },
+  async set(value: WalletAuthorization | undefined) {
+    if (value) await AsyncStorage.setItem(WALLET_AUTH_KEY, JSON.stringify(value))
+    else await AsyncStorage.removeItem(WALLET_AUTH_KEY)
+  },
+  async clear() {
+    await AsyncStorage.removeItem(WALLET_AUTH_KEY)
+  },
+}
+
+/** Forgets the saved wallet connection on this phone (used by Settings > Reset and after auth failures). */
+export async function clearWalletAuthorization() {
+  await AsyncStorage.multiRemove([WALLET_AUTH_KEY, ...LEGACY_WALLET_KEYS]).catch(() => {})
+}
+
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
+
+// Remove authorization records written by builds that had a devnet/mainnet switch.
+AsyncStorage.multiRemove(LEGACY_WALLET_KEYS).catch(() => {})
 
 export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <SettingsProvider>
-        <SolanaProvider>
+        <MobileWalletProvider
+          chain={SOLANA_CHAIN}
+          endpoint={RPC_URL}
+          commitmentOrConfig={CONNECTION_CONFIG}
+          identity={APP_IDENTITY}
+          cache={walletCache}
+        >
           <WalletSync />
           {children}
-        </SolanaProvider>
+        </MobileWalletProvider>
       </SettingsProvider>
     </QueryClientProvider>
-  )
-}
-
-function SolanaProvider({ children }: PropsWithChildren) {
-  const { settings } = useSettings()
-  const net = NETWORKS[settings.network]
-  const cache = useMemo(() => createChainCache(settings.network), [settings.network])
-  // key forces a fresh MWA context (and connection) when the network changes
-  return (
-    <MobileWalletProvider key={net.chain} chain={net.chain} endpoint={net.rpcUrl} identity={APP_IDENTITY} cache={cache}>
-      {children}
-    </MobileWalletProvider>
   )
 }
 

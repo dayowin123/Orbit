@@ -2,20 +2,30 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Attribution, Body, Button, Card, Chip, Field, H1, H2, Muted, Row, styles } from '@/components/ui'
-import { colors } from '@/constants/theme'
+import {
+  Attribution,
+  Body,
+  Button,
+  Card,
+  Change,
+  Divider,
+  Field,
+  H1,
+  Muted,
+  Num,
+  Row,
+  SectionHeader,
+  Segmented,
+  styles,
+} from '@/components/ui'
+import { Icon } from '@/components/icon'
+import { MarketsStrip } from '@/components/markets-strip'
+import { colors, space } from '@/constants/theme'
 import { useCoinSearch, useSolanaMovers, useTrending, useTrendingPools } from '@/services/discover'
 import { useAlerts } from '@/services/alerts'
 import { describeAlert } from '@/lib/alerts'
 import { extractMint } from '@/lib/onchain'
 import { formatUsd } from '@/lib/pricing'
-
-const pct = (n: number | null | undefined) =>
-  n == null ? null : (
-    <Muted style={{ color: n >= 0 ? colors.green : colors.red }}>
-      {n >= 0 ? '▲' : '▼'} {Math.abs(n).toFixed(2)}%
-    </Muted>
-  )
 
 const compact = (n: number | null | undefined) =>
   n == null ? '' : `$${Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)}`
@@ -29,24 +39,35 @@ function CoinRow(p: {
   onPress: () => void
 }) {
   return (
-    <Pressable onPress={p.onPress} style={{ paddingVertical: 8 }} accessibilityRole="button">
+    <Pressable
+      onPress={p.onPress}
+      style={({ pressed }) => ({ paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}
+      accessibilityRole="button"
+    >
       <Row>
-        <Row style={{ flex: 1, justifyContent: 'flex-start', gap: 8 }}>
-          {p.thumb ? <Image source={{ uri: p.thumb }} style={{ width: 22, height: 22, borderRadius: 11 }} /> : null}
-          <Body>
-            {p.symbol} <Muted>{p.name}</Muted>
-          </Body>
+        <Row style={{ flex: 1, justifyContent: 'flex-start', gap: space.md }}>
+          {p.thumb ? (
+            <Image source={{ uri: p.thumb }} style={{ width: 28, height: 28, borderRadius: 14 }} />
+          ) : (
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.cardAlt }} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Body style={{ fontWeight: '600' }} numberOfLines={1}>
+              {p.symbol}
+            </Body>
+            <Muted numberOfLines={1}>{p.name}</Muted>
+          </View>
         </Row>
         <View style={{ alignItems: 'flex-end' }}>
-          <Body>{p.price != null ? formatUsd(p.price) : '—'}</Body>
-          {pct(p.change)}
+          <Num>{p.price != null ? formatUsd(p.price) : '—'}</Num>
+          <Change pct={p.change} />
         </View>
       </Row>
     </Pressable>
   )
 }
 
-/** Discover: CoinGecko trending, Solana ecosystem movers, trending Solana pools, search, alerts. */
+/** Discover: search, markets with live charts, CoinGecko trending, Solana ecosystem movers, trending pools, alerts. */
 export default function DiscoverScreen() {
   const router = useRouter()
   const [query, setQuery] = useState('')
@@ -70,7 +91,7 @@ export default function DiscoverScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48 }]}
+        contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
@@ -85,119 +106,166 @@ export default function DiscoverScreen() {
         }
       >
         <H1>Discover</H1>
-        <Muted>Live market data from CoinGecko for any coin, plus a safety check for any Solana token.</Muted>
         <Field
-          label="Search any coin, or paste a Solana token address"
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="bonk, pepe, jupiter… or a mint address"
+          placeholder="Search coin or paste token address"
+          accessibilityLabel="Search coin or paste token address"
+          left={<Icon name="search" size={18} color={colors.muted} />}
+          right={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={query ? 'Clear search' : 'Scan a token QR'}
+              hitSlop={8}
+              onPress={() => (query ? setQuery('') : router.push('/scan?mode=token'))}
+            >
+              <Icon name={query ? 'close' : 'scan'} size={18} color={colors.muted} />
+            </Pressable>
+          }
         />
         {mint ? <Button title="Check this token before you buy" onPress={() => router.push(`/token/${mint}`)} /> : null}
         {!mint && query.trim().length >= 2 ? (
-          <Card>
-            {search.isLoading ? <Muted>Searching CoinGecko…</Muted> : null}
-            {(search.data ?? []).slice(0, 8).map((c) => (
-              <Pressable key={c.id} onPress={() => router.push(`/coin/${c.id}`)} style={{ paddingVertical: 6 }}>
-                <Row>
-                  <Body>
-                    {c.symbol.toUpperCase()} <Muted>{c.name}</Muted>
-                  </Body>
-                  <Muted>{c.market_cap_rank ? `#${c.market_cap_rank}` : ''}</Muted>
-                </Row>
-              </Pressable>
+          <Card style={{ paddingVertical: space.sm }}>
+            {search.isLoading ? <Muted>Searching…</Muted> : null}
+            {(search.data ?? []).slice(0, 8).map((c, i) => (
+              <View key={c.id}>
+                {i ? <Divider /> : null}
+                <Pressable onPress={() => router.push(`/coin/${c.id}`)} style={{ paddingVertical: 8 }}>
+                  <Row>
+                    <Row style={{ justifyContent: 'flex-start', gap: space.md, flex: 1 }}>
+                      {c.thumb ? (
+                        <Image source={{ uri: c.thumb }} style={{ width: 24, height: 24, borderRadius: 12 }} />
+                      ) : null}
+                      <Body numberOfLines={1} style={{ flex: 1 }}>
+                        <Body style={{ fontWeight: '600' }}>{c.symbol.toUpperCase()}</Body>
+                        <Muted> {c.name}</Muted>
+                      </Body>
+                    </Row>
+                    <Muted>{c.market_cap_rank ? `#${c.market_cap_rank}` : ''}</Muted>
+                  </Row>
+                </Pressable>
+              </View>
             ))}
             {search.data && !search.data.length ? <Muted>No coins found.</Muted> : null}
           </Card>
         ) : null}
-        <Button title="Scan a token QR" variant="secondary" onPress={() => router.push('/scan?mode=token')} />
 
-        <Card>
-          <H2>Trending on CoinGecko</H2>
-          {trending.error ? <Muted>Trending is unavailable right now.</Muted> : null}
-          {(trending.data ?? []).slice(0, 7).map((c) => (
-            <CoinRow
-              key={c.id}
-              name={c.name}
-              symbol={c.symbol}
-              thumb={c.thumb}
-              price={c.priceUsd}
-              change={c.change24hPct}
-              onPress={() => router.push(`/coin/${c.id}`)}
+        <MarketsStrip />
+
+        <View style={{ gap: space.sm }}>
+          <SectionHeader title="Trending on CoinGecko" />
+          <Card style={{ paddingVertical: space.xs }}>
+            {trending.error ? <Muted>Trending is unavailable right now.</Muted> : null}
+            {(trending.data ?? []).slice(0, 7).map((c, i) => (
+              <View key={c.id}>
+                {i ? <Divider /> : null}
+                <CoinRow
+                  name={c.name}
+                  symbol={c.symbol}
+                  thumb={c.thumb}
+                  price={c.priceUsd}
+                  change={c.change24hPct}
+                  onPress={() => router.push(`/coin/${c.id}`)}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
+
+        <View style={{ gap: space.sm }}>
+          <Row style={{ marginTop: space.sm }}>
+            <Body style={{ fontWeight: '600', fontSize: 17 }}>Solana ecosystem movers</Body>
+            <Segmented
+              options={[
+                { value: 'gainers', label: 'Gainers' },
+                { value: 'losers', label: 'Losers' },
+              ]}
+              value={moverSort}
+              onChange={setMoverSort}
             />
-          ))}
-        </Card>
-
-        <Card>
-          <Row>
-            <H2>Solana ecosystem movers</H2>
           </Row>
-          <Row style={{ justifyContent: 'flex-start' }}>
-            <Chip label="Top gainers" active={moverSort === 'gainers'} onPress={() => setMoverSort('gainers')} />
-            <Chip label="Top losers" active={moverSort === 'losers'} onPress={() => setMoverSort('losers')} />
-          </Row>
-          <Muted>24h change among the 100 largest Solana ecosystem coins.</Muted>
-          {sortedMovers.map((m) => (
-            <CoinRow
-              key={m.id}
-              name={m.name}
-              symbol={m.symbol.toUpperCase()}
-              thumb={m.image}
-              price={m.current_price}
-              change={m.price_change_percentage_24h}
-              onPress={() => router.push(`/coin/${m.id}`)}
-            />
-          ))}
-        </Card>
+          <Card style={{ paddingVertical: space.xs }}>
+            {movers.error ? <Muted>Movers are unavailable right now.</Muted> : null}
+            {sortedMovers.map((m, i) => (
+              <View key={m.id}>
+                {i ? <Divider /> : null}
+                <CoinRow
+                  name={m.name}
+                  symbol={m.symbol.toUpperCase()}
+                  thumb={m.image}
+                  price={m.current_price}
+                  change={m.price_change_percentage_24h}
+                  onPress={() => router.push(`/coin/${m.id}`)}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
 
-        <Card>
-          <H2>Trending Solana pools</H2>
-          {pools.error ? <Muted>Trending pools are unavailable right now.</Muted> : null}
-          {(pools.data ?? []).slice(0, 8).map((p) => (
-            <Pressable
-              key={p.address}
-              onPress={() => p.baseTokenAddress && router.push(`/token/${p.baseTokenAddress}`)}
-              style={{ paddingVertical: 8 }}
-            >
-              <Row>
-                <View style={{ flex: 1 }}>
-                  <Body>{p.name}</Body>
-                  <Muted>
-                    {[
-                      p.dex,
-                      compact(p.liquidityUsd) && `liq ${compact(p.liquidityUsd)}`,
-                      compact(p.volume24hUsd) && `vol ${compact(p.volume24hUsd)}`,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Muted>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Body>{p.priceUsd != null ? formatUsd(p.priceUsd) : '—'}</Body>
-                  {pct(p.change24hPct)}
-                </View>
+        <View style={{ gap: space.sm }}>
+          <SectionHeader title="Trending Solana pools" />
+          <Card style={{ paddingVertical: space.xs }}>
+            {pools.error ? <Muted>Trending pools are unavailable right now.</Muted> : null}
+            {(pools.data ?? []).slice(0, 8).map((p, i) => (
+              <View key={p.address}>
+                {i ? <Divider /> : null}
+                <Pressable
+                  onPress={() => p.baseTokenAddress && router.push(`/token/${p.baseTokenAddress}`)}
+                  style={{ paddingVertical: 10 }}
+                >
+                  <Row>
+                    <View style={{ flex: 1 }}>
+                      <Body style={{ fontWeight: '600' }} numberOfLines={1}>
+                        {p.name}
+                      </Body>
+                      <Muted numberOfLines={1}>
+                        {[
+                          p.dex,
+                          compact(p.liquidityUsd) && `liq ${compact(p.liquidityUsd)}`,
+                          compact(p.volume24hUsd) && `vol ${compact(p.volume24hUsd)}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Muted>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Num>{p.priceUsd != null ? formatUsd(p.priceUsd) : '—'}</Num>
+                      <Change pct={p.change24hPct} />
+                    </View>
+                  </Row>
+                </Pressable>
+              </View>
+            ))}
+          </Card>
+        </View>
+
+        <View style={{ gap: space.sm }}>
+          <SectionHeader title="Your price alerts" />
+          <Card>
+            {!alerts.length ? <Muted>Open any coin or token and set an alert.</Muted> : null}
+            {alerts.map((a) => (
+              <Row key={a.id}>
+                <Muted
+                  style={{ color: a.active ? colors.text : colors.muted, flex: 1 }}
+                  onPress={() => router.push(a.kind === 'coin' ? `/coin/${a.ref}` : `/token/${a.ref}`)}
+                >
+                  {describeAlert(a)}
+                  {a.active ? '' : ' · done'}
+                </Muted>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove alert"
+                  onPress={() => remove(a.id)}
+                  hitSlop={8}
+                >
+                  <Icon name="close" size={16} color={colors.muted} />
+                </Pressable>
               </Row>
-            </Pressable>
-          ))}
-        </Card>
-
-        <Card>
-          <H2>Your price alerts</H2>
-          {!alerts.length ? <Muted>Open any coin or token and tap Set alert.</Muted> : null}
-          {alerts.map((a) => (
-            <Row key={a.id}>
-              <Muted
-                style={{ color: a.active ? colors.text : colors.muted, flex: 1 }}
-                onPress={() => router.push(a.kind === 'coin' ? `/coin/${a.ref}` : `/token/${a.ref}`)}
-              >
-                {describeAlert(a)}
-                {a.active ? '' : ' · done'}
-              </Muted>
-              <Muted onPress={() => remove(a.id)}>Remove</Muted>
-            </Row>
-          ))}
-        </Card>
+            ))}
+          </Card>
+        </View>
         <Attribution onchain />
       </ScrollView>
     </SafeAreaView>

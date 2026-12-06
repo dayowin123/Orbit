@@ -1,5 +1,14 @@
 import { actionToIntent, buildAssistantContext, mentionsPrice, parseAiReply, trimHistory } from '@/lib/ai'
-import { CONNECT_TIMEOUT_MS, walletErrorMessage, WalletTimeoutError, withTimeout } from '@/lib/wallet-errors'
+import {
+  CONNECT_TIMEOUT_MS,
+  isUserCancel,
+  shouldResetAuthorization,
+  WalletClosedError,
+  walletErrorMessage,
+  walletErrorTitle,
+  WalletTimeoutError,
+  withTimeout,
+} from '@/lib/wallet-errors'
 import { Circle } from '@/lib/circle/types'
 
 const ME = '9hSR6BmcVyJMTU8Xw6szY4sWsS8bSu6CyTX6mGxVRUJE'
@@ -91,11 +100,10 @@ describe('AI assistant: memory and context', () => {
       cadence: 'weekly',
       startDate: '2026-12-01',
       members: [ALICE, ME, BOB],
-      network: 'devnet',
+      network: 'mainnet',
     }
     const ctx = buildAssistantContext({
       address: ME,
-      network: 'devnet',
       walletUsd: 123.456,
       holdings: [{ symbol: 'SOL', amount: 1.23456789, valueUsd: 170.1234 }],
       circles: [circle],
@@ -105,7 +113,8 @@ describe('AI assistant: memory and context', () => {
     })
     expect(ctx.walletConnected).toBe(true)
     expect(ctx.walletValueUsd).toBe(123.46)
-    expect(ctx.payableTokens).toEqual(['USDC', 'SOL'])
+    expect(ctx.payableTokens).toEqual(['USDC', 'USDT', 'SOL', 'cbBTC', 'whETH'])
+    expect(ctx.network).toBe('solana-mainnet')
     const json = JSON.stringify(ctx)
     expect(json.includes(ALICE)).toBe(false)
     expect(json.includes(ME)).toBe(false)
@@ -117,7 +126,7 @@ describe('AI assistant: memory and context', () => {
   })
 
   it('works with no wallet connected', () => {
-    const ctx = buildAssistantContext({ address: null, network: 'mainnet', circles: [] })
+    const ctx = buildAssistantContext({ address: null, circles: [] })
     expect(ctx.walletConnected).toBe(false)
     expect(ctx.nextCircleEvent).toBeNull()
   })
@@ -132,18 +141,40 @@ describe('wallet errors', () => {
     jest.useRealTimers()
   })
 
-  it('explains a devnet timeout with Phantom testnet-mode guidance', () => {
-    const msg = walletErrorMessage(new WalletTimeoutError('connect'), 'devnet')
-    expect(msg).toMatch(/Testnet Mode/)
-    expect(msg).toMatch(/Solana Devnet/)
+  it('explains a connect timeout with mainnet / Phantom testnet-mode guidance', () => {
+    const msg = walletErrorMessage(new WalletTimeoutError('connect'), 'connect')
+    expect(msg).toMatch(/Testnet Mode must be off/)
+    expect(msg).toMatch(/mainnet/)
     expect(msg).toMatch(/Battery Saver/)
+    expect(msg).not.toMatch(/devnet/i)
   })
 
   it('maps MWA error codes', () => {
-    expect(walletErrorMessage({ code: 'ERROR_WALLET_NOT_FOUND', message: 'x' }, 'mainnet')).toMatch(/No Solana wallet/)
+    expect(walletErrorMessage({ code: 'ERROR_WALLET_NOT_FOUND', message: 'x' })).toMatch(/No Solana wallet/)
     const cancelled = Object.assign(new Error('closed'), { code: 'ERROR_SESSION_CLOSED' })
-    expect(walletErrorMessage(cancelled, 'mainnet')).toMatch(/cancelled/)
+    expect(walletErrorMessage(cancelled)).toMatch(/cancelled/)
+    expect(walletErrorTitle(cancelled)).toBe('Connection cancelled')
+    const declined = Object.assign(new Error('not signed'), { code: -3 })
+    expect(walletErrorMessage(declined, 'sign')).toMatch(/Nothing was sent/)
     const refused = Object.assign(new Error('authorization request failed'), { code: -1 })
-    expect(walletErrorMessage(refused, 'mainnet')).toMatch(/Mainnet/)
+    expect(walletErrorMessage(refused)).toMatch(/cleared it/)
+    const notSubmitted = Object.assign(new Error('x'), { code: -4 })
+    expect(walletErrorMessage(notSubmitted, 'sign')).toMatch(/SOL for network fees/)
+  })
+
+  it('clears a stale authorization only when a stale token can be the cause', () => {
+    expect(shouldResetAuthorization(Object.assign(new Error('auth'), { code: -1 }))).toBe(true)
+    expect(shouldResetAuthorization(new WalletTimeoutError('connect'))).toBe(true)
+    expect(shouldResetAuthorization(new WalletClosedError('connect'))).toBe(true)
+    // a slow or abandoned signature keeps the user connected
+    expect(shouldResetAuthorization(new WalletTimeoutError('sign'), 'sign')).toBe(false)
+    expect(shouldResetAuthorization(new WalletClosedError('sign'), 'sign')).toBe(false)
+    expect(shouldResetAuthorization(Object.assign(new Error('declined'), { code: -3 }))).toBe(false)
+    expect(isUserCancel(Object.assign(new Error('x'), { code: 'ERROR_ASSOCIATION_CANCELLED' }))).toBe(true)
+  })
+
+  it('never claims nothing was sent when the wallet closed mid-signature', () => {
+    expect(walletErrorMessage(new WalletClosedError('sign'), 'sign')).toMatch(/check your wallet activity/)
+    expect(walletErrorMessage(new WalletTimeoutError('sign'), 'sign')).toMatch(/check your wallet activity/)
   })
 })

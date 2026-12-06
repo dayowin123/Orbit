@@ -1,10 +1,10 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
-import { Attribution, Button, Chip, Field, H1, Muted, Row, styles } from '@/components/ui'
-import { colors } from '@/constants/theme'
+import { Attribution, Chip, H1, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
+import { colors, radius, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import { useCircles, useLabels, useMarket, usePortfolio, useWalletAddress } from '@/services/hooks'
 import { loadAddressBook } from '@/services/contacts'
@@ -82,7 +82,7 @@ export default function VoiceScreen() {
   function livePrices(): Record<string, number | null> {
     const prices = market.data ?? {}
     const out: Record<string, number | null> = {}
-    for (const t of tokensFor(settings.network)) out[t.symbol] = usdPrice(prices, t.coingeckoId)
+    for (const t of tokensFor()) out[t.symbol] = usdPrice(prices, t.coingeckoId)
     out.SKR = usdPrice(prices, SKR_COINGECKO_ID)
     return out
   }
@@ -92,7 +92,7 @@ export default function VoiceScreen() {
     const history = push({ role: 'user', content: text })
     setBusy(true)
     const addressBook = await loadAddressBook(labels).catch(() => [])
-    const appCtx = { address, network: settings.network, proxyUrl: settings.proxyUrl, circles, addressBook }
+    const appCtx = { address, proxyUrl: settings.proxyUrl, circles, addressBook }
     let replyText = ''
     let coingecko = false
     let offline = false
@@ -100,7 +100,6 @@ export default function VoiceScreen() {
     try {
       const context = buildAssistantContext({
         address,
-        network: settings.network,
         walletUsd: portfolio.data?.totalUsd ?? null,
         holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
         circles,
@@ -186,93 +185,115 @@ export default function VoiceScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={[styles.body, { flex: 1 }]}>
-        <Row>
-          <H1>Voice</H1>
-          {chat.length ? (
-            <Text
-              accessibilityRole="button"
-              onPress={onClear}
-              style={{ color: colors.muted, fontSize: 14, padding: 6 }}
-            >
-              Clear chat
-            </Text>
-          ) : null}
-        </Row>
-        <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
-          {[{ role: 'assistant', content: GREETING } as ChatMessage, ...chat].map((m, i) => (
-            <View key={i} style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '85%', gap: 2 }}>
-              <View
-                style={{
-                  backgroundColor: m.role === 'user' ? colors.accentSoft : colors.card,
-                  paddingVertical: 10,
-                  paddingHorizontal: 12,
-                  borderRadius: 14,
-                  borderBottomRightRadius: m.role === 'user' ? 4 : 14,
-                  borderBottomLeftRadius: m.role === 'user' ? 14 : 4,
-                }}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={[styles.body, { flex: 1, paddingBottom: space.sm }]}>
+          <Row>
+            <H1>Ask</H1>
+            {chat.length ? (
+              <Text
+                accessibilityRole="button"
+                onPress={onClear}
+                style={{ color: colors.muted, fontSize: 13, padding: 6 }}
               >
-                <Text style={{ color: colors.text, fontSize: 16 }}>{m.content}</Text>
-              </View>
-              {m.coingecko ? (
-                <Text
-                  accessibilityRole="link"
-                  style={[styles.attribution, { fontSize: 11 }]}
-                  onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
-                >
-                  {COINGECKO_ATTRIBUTION.text}
-                </Text>
-              ) : null}
-              {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
-            </View>
-          ))}
-          {partial ? <Muted>{partial}…</Muted> : null}
-          {busy ? <Muted>Thinking…</Muted> : null}
-        </ScrollView>
-        {!started ? (
+                Clear
+              </Text>
+            ) : null}
+          </Row>
           <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0, flexShrink: 0 }}
-            contentContainerStyle={{ gap: 8, alignItems: 'center', paddingVertical: 4 }}
+            ref={scroll}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ gap: space.sm, paddingVertical: space.sm }}
           >
-            {SUGGESTIONS.map((s) => (
-              <Chip key={s} label={s} onPress={() => handle(s)} />
+            {[{ role: 'assistant', content: GREETING } as ChatMessage, ...chat].map((m, i) => (
+              <View
+                key={i}
+                style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%', gap: 2 }}
+              >
+                <View
+                  style={{
+                    backgroundColor: m.role === 'user' ? colors.accent : colors.card,
+                    borderWidth: m.role === 'user' ? 0 : 0.5,
+                    borderColor: colors.border,
+                    paddingVertical: 10,
+                    paddingHorizontal: 14,
+                    borderRadius: radius.lg,
+                    borderBottomRightRadius: m.role === 'user' ? 4 : radius.lg,
+                    borderBottomLeftRadius: m.role === 'user' ? radius.lg : 4,
+                  }}
+                >
+                  <Text
+                    style={{ color: m.role === 'user' ? colors.onAccent : colors.text, fontSize: 15, lineHeight: 21 }}
+                  >
+                    {m.content}
+                  </Text>
+                </View>
+                {m.coingecko ? (
+                  <Text
+                    accessibilityRole="link"
+                    style={[styles.attribution, { fontSize: 11 }]}
+                    onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
+                  >
+                    {COINGECKO_ATTRIBUTION.text}
+                  </Text>
+                ) : null}
+                {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
+              </View>
             ))}
+            {partial ? <Muted>{partial}…</Muted> : null}
+            {busy ? <Muted>Thinking…</Muted> : null}
           </ScrollView>
-        ) : null}
-        <View style={{ alignItems: 'center' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={listening ? 'Stop listening' : 'Start listening'}
-            onPress={() => (listening ? ExpoSpeechRecognitionModule.stop() : startMic())}
+          {!started ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, flexShrink: 0 }}
+              contentContainerStyle={{ gap: space.sm, alignItems: 'center', paddingVertical: 4 }}
+            >
+              {SUGGESTIONS.map((s) => (
+                <Chip key={s} label={s} onPress={() => handle(s)} />
+              ))}
+            </ScrollView>
+          ) : null}
+          <View
             style={{
-              width: 72,
-              height: 72,
-              borderRadius: 36,
-              backgroundColor: listening ? colors.red : colors.accent,
+              flexDirection: 'row',
               alignItems: 'center',
-              justifyContent: 'center',
+              gap: space.sm,
+              backgroundColor: colors.card,
+              borderRadius: radius.pill,
+              borderWidth: 0.5,
+              borderColor: listening ? colors.accent : colors.border,
+              paddingLeft: space.lg,
+              paddingRight: 6,
+              paddingVertical: 6,
             }}
           >
-            <Text style={{ fontSize: 30 }}>{listening ? '■' : '🎙'}</Text>
-          </Pressable>
-        </View>
-        <Row style={{ gap: 8, alignItems: 'flex-end' }}>
-          <View style={{ flex: 1 }}>
-            <Field
-              label="Or type"
+            <TextInput
               value={typed}
               onChangeText={setTyped}
-              placeholder="price of pepe"
+              placeholder={listening ? 'Listening…' : 'Ask about any coin, your wallet or Circles'}
               onSubmitEditing={send}
               returnKeyType="send"
+              accessibilityLabel="Message"
+              style={{ flex: 1, color: colors.text, fontSize: 15, paddingVertical: 8 }}
+            />
+            <IconButton
+              name={listening ? 'stop' : 'mic'}
+              label={listening ? 'Stop listening' : 'Speak'}
+              active={listening}
+              onPress={() => (listening ? ExpoSpeechRecognitionModule.stop() : startMic())}
+            />
+            <IconButton
+              name="send"
+              label="Send"
+              active={!!typed.trim()}
+              disabled={!typed.trim() || busy}
+              onPress={send}
             />
           </View>
-          <Button title="Ask" onPress={send} />
-        </Row>
-        <Attribution />
-      </View>
+          <Attribution />
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   )
 }

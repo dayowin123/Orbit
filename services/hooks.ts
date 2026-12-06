@@ -7,7 +7,9 @@ import { loadPortfolio } from './portfolio'
 import { checkGenesis, fetchCirclePayments } from './solana'
 import { loadCircles, loadLabels } from './storage'
 import { Circle } from '@/lib/circle/types'
-import { NetworkId, SKR_COINGECKO_ID } from '@/lib/config'
+import { SKR_COINGECKO_ID } from '@/lib/config'
+import { Point, rangeOf, RangeId } from '@/lib/chart'
+import { ConvertSide, priceRequest } from '@/lib/convert'
 import { lastUpdatedMs, usdPrice } from '@/lib/pricing'
 import { isQuoteExpired, makeQuote, Quote, quoteSecondsLeft } from '@/lib/quote'
 import { coingeckoIdsFor, deploymentOf, PayTokenSymbol, WATCH_ASSETS } from '@/lib/tokens'
@@ -26,22 +28,93 @@ export function usePortfolio() {
   const address = useWalletAddress()
   const { settings } = useSettings()
   return useQuery({
-    queryKey: ['portfolio', address, settings.network, settings.proxyUrl],
-    queryFn: () => loadPortfolio(address!, settings.network, settings.proxyUrl),
+    queryKey: ['portfolio', address, settings.proxyUrl],
+    queryFn: () => loadPortfolio(address!, settings.proxyUrl),
     enabled: !!address,
     refetchInterval: 120_000,
   })
 }
 
-/** Live USD prices for every payable token on the current network plus SKR (one /simple/price call). */
-export function useMarket(network?: NetworkId) {
+/** Live USD prices for every payable token plus SKR (one /simple/price call). */
+export function useMarket() {
   const { settings } = useSettings()
   const cg = useCoinGecko()
-  const net = network ?? settings.network
   return useQuery({
-    queryKey: ['market', settings.proxyUrl, net],
-    queryFn: () => cg.simplePrice([...coingeckoIdsFor(net), SKR_COINGECKO_ID]),
+    queryKey: ['market', settings.proxyUrl],
+    queryFn: () => cg.simplePrice([...coingeckoIdsFor(), SKR_COINGECKO_ID]),
     refetchInterval: 60_000,
+  })
+}
+
+/** Coins in the markets strip on Home and Discover (one /coins/markets call with 7-day sparklines). */
+export const STRIP_COINS = ['bitcoin', 'solana', 'ethereum', 'seeker', 'bonk', 'jupiter-exchange-solana'] as const
+
+export function useStripMarkets() {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  return useQuery({
+    queryKey: ['strip', settings.proxyUrl],
+    queryFn: async () => {
+      const rows = await cg.markets([...STRIP_COINS])
+      const order = new Map<string, number>(STRIP_COINS.map((id, i) => [id, i]))
+      return [...rows].sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
+    },
+    refetchInterval: 60_000,
+    staleTime: 55_000,
+  })
+}
+
+/** Live USD price of one coin for the chart's last point (/simple/price, cached 20 s by the proxy). */
+export function useLivePrice(coinId: string | null) {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  return useQuery({
+    queryKey: ['live', settings.proxyUrl, coinId],
+    queryFn: async () => {
+      const p = await cg.simplePrice([coinId!])
+      return { price: usdPrice(p, coinId!), at: lastUpdatedMs(p, coinId!) ?? Date.now() }
+    },
+    enabled: !!coinId,
+    refetchInterval: 30_000,
+    staleTime: 25_000,
+  })
+}
+
+/** Coin-page chart for a range. 1D refreshes every 60 s, 7D every 5 min (the proxy caches 5 min). */
+export function useCoinChart(coinId: string | null, range: RangeId) {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  const r = rangeOf(range)
+  return useQuery({
+    queryKey: ['coinchart', settings.proxyUrl, coinId, r.days],
+    queryFn: async (): Promise<Point[]> => (await cg.marketChart(coinId!, r.days)).prices,
+    enabled: !!coinId && !coinId.startsWith('mint:'),
+    refetchInterval: r.refreshMs || false,
+    staleTime: r.refreshMs ? r.refreshMs - 5_000 : 600_000,
+  })
+}
+
+/** Currencies the converter offers (/simple/supported_vs_currencies, cached a day). */
+export function useSupportedCurrencies() {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  return useQuery({
+    queryKey: ['vs', settings.proxyUrl],
+    queryFn: () => cg.supportedVsCurrencies(),
+    staleTime: 86_400_000,
+  })
+}
+
+/** Prices for a converter pair: one /simple/price call for both sides. Refreshes every 60 s. */
+export function useConvertPrices(from: ConvertSide, to: ConvertSide) {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  const req = priceRequest(from, to)
+  return useQuery({
+    queryKey: ['convert', settings.proxyUrl, req.ids.join(','), req.vs.join(',')],
+    queryFn: () => cg.simplePriceIn(req.ids, req.vs),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
   })
 }
 
@@ -92,13 +165,13 @@ export function usePriceHistories(coinIds: string[], days = 30) {
  * A live CoinGecko quote for paying `usd` in `token`. The quote expires after
  * 60 seconds and is refetched automatically; `secondsLeft` drives the countdown.
  */
-export function useQuote(token: PayTokenSymbol | null, usd: number | null, network: NetworkId) {
+export function useQuote(token: PayTokenSymbol | null, usd: number | null) {
   const { settings } = useSettings()
   const cg = useCoinGecko()
   const q = useQuery<Quote>({
-    queryKey: ['quote', settings.proxyUrl, network, token, usd],
+    queryKey: ['quote', settings.proxyUrl, token, usd],
     queryFn: async () => {
-      const t = deploymentOf(token!, network)
+      const t = deploymentOf(token!)
       const prices = await cg.simplePrice([t.coingeckoId])
       const price = usdPrice(prices, t.coingeckoId)
       if (price === null || price <= 0) throw new Error(`CoinGecko has no USD price for ${t.symbol} right now`)
@@ -161,7 +234,7 @@ export function useLabels() {
 
 export function useCirclePayments(circle: Circle | undefined) {
   return useQuery({
-    queryKey: ['payments', circle?.id, circle?.network],
+    queryKey: ['payments', circle?.id],
     queryFn: () => fetchCirclePayments(circle!),
     enabled: !!circle,
     refetchInterval: 60_000,

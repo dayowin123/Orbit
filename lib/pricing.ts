@@ -41,6 +41,9 @@ export function portfolioUsd(prices: SimplePrice, holdings: Holding[]): number {
 
 export function formatUsd(value: number): string {
   const abs = Math.abs(value)
+  // Micro-priced coins (BONK ~ $0.0000019) keep 4 significant digits instead of rounding to $0.000002.
+  if (abs > 0 && abs < 0.0001)
+    return `${value < 0 ? '-' : ''}$${abs.toLocaleString('en-US', { maximumSignificantDigits: 4, maximumFractionDigits: 12 })}`
   const digits = abs >= 1000 ? 0 : abs >= 1 || abs === 0 ? 2 : abs >= 0.01 ? 4 : 6
   const num = abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
   return `${value < 0 ? '-' : ''}$${num}`
@@ -80,9 +83,9 @@ export function portfolioChange24h(holdings: { valueUsd: number | null; change24
   return { changeUsd, changePct: before > 0 ? (changeUsd / before) * 100 : null }
 }
 
-/** "▲ $12.30 (1.2%)" style label for a USD change. */
+/** "+$12.30 (+1.20%) 24h" style label for a USD change (signs, no arrow glyphs). */
 export function changeLabel(changeUsd: number, changePct: number | null): string {
-  const arrow = changeUsd >= 0 ? '▲' : '▼'
-  const pct = changePct !== null ? ` (${Math.abs(changePct).toFixed(2)}%)` : ''
-  return `${arrow} ${formatUsd(Math.abs(changeUsd))}${pct} 24h`
+  const sign = changeUsd >= 0 ? '+' : '−'
+  const pct = changePct !== null ? ` (${sign}${Math.abs(changePct).toFixed(2)}%)` : ''
+  return `${sign}${formatUsd(Math.abs(changeUsd))}${pct} 24h`
 }
