@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: orbit-proxy
+    runtime: node
+    plan: free
+    rootDir: proxy
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: COINGECKO_PLAN
+        value: demo
+      - key: COINGECKO_API_KEY
+        sync: false

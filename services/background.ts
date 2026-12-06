@@ -1,0 +1,66 @@
+import * as BackgroundTask from 'expo-background-task'
+import * as TaskManager from 'expo-task-manager'
+import { fetchCirclePayments } from './solana'
+import { notifyNow } from './notifications'
+import { loadCircles, loadLabels, loadSeenPayments, loadWalletAddress, saveSeenPayments } from './storage'
+import { refreshWidget } from '@/widget/update'
+import { formatUsd } from '@/lib/pricing'
+
+export const BACKGROUND_TASK = 'orbit-circle-watch'
+
+/**
+ * Runs roughly every 30+ minutes (Android WorkManager decides). Checks each
+ * Circle for new contributions, notifies "member paid", and refreshes the widget.
+ * Must be defined at module scope, so this file is imported from index.js.
+ */
+TaskManager.defineTask(BACKGROUND_TASK, async () => {
+  try {
+    await checkNewPayments()
+    await refreshWidget()
+    return BackgroundTask.BackgroundTaskResult.Success
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed
+  }
+})
+
+export async function checkNewPayments(): Promise<number> {
+  const [circles, seen, me, labels] = await Promise.all([
+    loadCircles(),
+    loadSeenPayments(),
+    loadWalletAddress(),
+    loadLabels(),
+  ])
+  const seenSet = new Set(seen)
+  const firstRun = seen.length === 0
+  let fresh = 0
+  for (const c of circles) {
+    const payments = await fetchCirclePayments(c).catch(() => [])
+    for (const p of payments) {
+      const key = `${p.signature}:${p.payer}`
+      if (seenSet.has(key)) continue
+      seenSet.add(key)
+      if (firstRun || p.payer === me) continue
+      fresh++
+      const who = labels[p.payer] ?? `${p.payer.slice(0, 4)}…${p.payer.slice(-4)}`
+      const toMe = p.recipient === me
+      await notifyNow(
+        `${c.name}: ${who} paid`,
+        toMe
+          ? `${who} paid ${formatUsd(p.usdValue)} in ${p.token} for round ${p.round}.`
+          : `Round ${p.round}: ${formatUsd(p.usdValue)} paid in ${p.token}.`,
+        `orbit://circle/${c.id}`,
+      )
+    }
+  }
+  await saveSeenPayments([...seenSet])
+  return fresh
+}
+
+export async function registerBackgroundTask() {
+  const status = await BackgroundTask.getStatusAsync()
+  if (status !== BackgroundTask.BackgroundTaskStatus.Available) return false
+  if (!(await TaskManager.isTaskRegisteredAsync(BACKGROUND_TASK))) {
+    await BackgroundTask.registerTaskAsync(BACKGROUND_TASK, { minimumInterval: 30 })
+  }
+  return true
+}

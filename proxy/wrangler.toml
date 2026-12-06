@@ -1,0 +1,7 @@
+name = "orbit-coingecko-proxy"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+COINGECKO_PLAN = "demo"
+# Secret, never commit it:  npx wrangler secret put COINGECKO_API_KEY

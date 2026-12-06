@@ -1,0 +1,16 @@
+{
+  "name": "orbit-coingecko-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Keeps the CoinGecko API key off the Orbit app. Allowlisted, cached, free to host.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "start:env": "node --env-file=.env src/server.mjs",
+    "test": "node --test test/core.test.mjs",
+    "deploy:cf": "npx wrangler deploy"
+  }
+}
