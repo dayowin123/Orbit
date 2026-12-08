@@ -31,7 +31,9 @@ export const ROUTES = [
     ],
     required: ['ids', 'vs_currencies'],
     // Short TTL: Circle payment quotes are priced from this endpoint and expire after 60 s.
+    // On a paid plan (Analyst: 500 calls/min) the markets strip ticks every 10 s, so cache 10 s.
     ttl: 20,
+    ttlPro: 10,
   },
   {
     pattern: /^\/simple\/token_price\/solana$/,
@@ -105,7 +107,7 @@ export function validateRequest(pathname, searchParams) {
     if (v && v.split(',').length > MAX_IDS) return { ok: false, status: 400, error: `Too many values in ${k}` }
   }
   query.sort()
-  return { ok: true, path, query, ttl: route.ttl }
+  return { ok: true, path, query, ttl: route.ttl, ttlPro: route.ttlPro ?? route.ttl }
 }
 
 /** demo -> api.coingecko.com + x-cg-demo-api-key; pro -> pro-api.coingecko.com + x-cg-pro-api-key */
@@ -176,6 +178,7 @@ export async function handle(request, env, deps = {}) {
   }
   const v = validateRequest(url.pathname, url.searchParams)
   if (!v.ok) return json(v.status, { error: v.error })
+  if (String(env.COINGECKO_PLAN || 'demo').toLowerCase() === 'pro') v.ttl = v.ttlPro
   const qs = v.query.toString()
   const cacheKey = `${v.path}?${qs}`
   const hit = cache.get(cacheKey, now())

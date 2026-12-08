@@ -27,11 +27,12 @@ export function useSolanaMovers() {
   })
 }
 
-export function useTrendingPools() {
+/** Trending memecoins: CoinGecko's meme-token category ranked by 24h volume. */
+export function useTrendingMemecoins() {
   const cg = useDiscoveryClient()
   return useQuery({
-    queryKey: ['cg', 'trending-pools', cg],
-    queryFn: async () => parsePools(await cg.trendingPools()),
+    queryKey: ['cg', 'trending-memecoins', cg],
+    queryFn: () => cg.trendingMemecoins(20),
     staleTime: 120_000,
   })
 }

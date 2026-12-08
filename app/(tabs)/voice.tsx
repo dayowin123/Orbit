@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Linking, Platform, ScrollView, View } from 'react-native'
+import { Linking, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useKeyboardInset } from '@/services/keyboard'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
 import { Attribution, Chip, H1, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
 import { colors, radius, space } from '@/constants/theme'
@@ -182,11 +183,16 @@ export default function VoiceScreen() {
     handle(t)
   }
   const started = chat.some((m) => m.role === 'user')
+  // The tab bar hides while typing, so the input sits right on top of the keyboard.
+  const keyboard = useKeyboardInset()
+  useEffect(() => {
+    if (keyboard) setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50)
+  }, [keyboard])
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.body, { flex: 1, paddingBottom: space.sm }]}>
+      <View style={{ flex: 1 }}>
+        <View style={[styles.body, { flex: 1, paddingBottom: space.sm + keyboard }]}>
           <Row>
             <H1>Ask</H1>
             {chat.length ? (
@@ -293,7 +299,7 @@ export default function VoiceScreen() {
           </View>
           <Attribution />
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   )
 }

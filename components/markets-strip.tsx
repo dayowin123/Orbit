@@ -8,7 +8,7 @@ import { Change, Muted, Num, Row, SectionHeader, Text } from './ui'
 
 /**
  * Horizontal markets strip: BTC, SOL, ETH, SKR, BONK, JUP with a 7-day CoinGecko line and the 24h
- * change. One /coins/markets call refreshed every 60 s; tap a card for the full chart.
+ * change. Prices tick every 10 s on a paid CoinGecko plan (60 s on Demo); tap a card for the full chart.
  */
 export function MarketsStrip() {
   const router = useRouter()
@@ -52,7 +52,7 @@ export function MarketsStrip() {
       {q.error ? (
         <Muted>Markets are unavailable right now. Pull down to retry.</Muted>
       ) : (
-        <Muted style={{ fontSize: 11 }}>7-day lines · 24h change</Muted>
+        <Muted style={{ fontSize: 11 }}>Live every {Math.round(q.tickMs / 1000)} s · 7-day lines · 24h change</Muted>
       )}
     </View>
   )

@@ -13,6 +13,8 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Hide the tab bar while the keyboard is up so inputs (Ask) sit right above it.
+        tabBarHideOnKeyboard: true,
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border, borderTopWidth: 0.5 },
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11 },
         tabBarActiveTintColor: colors.text,

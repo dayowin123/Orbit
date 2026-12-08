@@ -23,6 +23,15 @@ export interface MarketChart {
 export class CoinGeckoClient {
   constructor(private proxyUrl: string) {}
 
+  /** The proxy's CoinGecko plan ('demo' or 'pro'), from /health. Paid plans allow faster refresh. */
+  async plan(): Promise<string> {
+    const base = this.proxyUrl.replace(/\/+$/, '')
+    const res = await fetch(`${base}/health`, { headers: { accept: 'application/json' } })
+    if (!res.ok) return 'demo'
+    const body = (await res.json()) as { plan?: string }
+    return String(body?.plan ?? 'demo').toLowerCase()
+  }
+
   /** Raw GET through the proxy (for subclasses). */
   protected raw<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     return this.get<T>(path, params)
@@ -254,8 +263,15 @@ export class CoinGeckoDiscovery extends CoinGeckoClient {
   onchainInfo(address: string): Promise<unknown> {
     return this.raw(`/onchain/networks/solana/tokens/${address}/info`)
   }
-  /** /onchain/networks/solana/trending_pools: trending Solana pools (Discover). */
-  trendingPools(): Promise<unknown> {
-    return this.raw('/onchain/networks/solana/trending_pools', { page: '1' })
+  /** /coins/markets?category=meme-token&order=volume_desc: the memecoins trading hardest on CoinGecko (Discover). */
+  trendingMemecoins(perPage = 20): Promise<CoinMarket[]> {
+    return this.raw<CoinMarket[]>('/coins/markets', {
+      vs_currency: 'usd',
+      category: 'meme-token',
+      order: 'volume_desc',
+      per_page: String(perPage),
+      page: '1',
+      price_change_percentage: '24h',
+    })
   }
 }

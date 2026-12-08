@@ -49,19 +49,64 @@ export function useMarket() {
 /** Coins in the markets strip on Home and Discover (one /coins/markets call with 7-day sparklines). */
 export const STRIP_COINS = ['bitcoin', 'solana', 'ethereum', 'seeker', 'bonk', 'jupiter-exchange-solana'] as const
 
-export function useStripMarkets() {
+/**
+ * How often the markets strip ticks. 10 s needs a paid CoinGecko plan (Analyst: 500 calls/min); on
+ * the free Demo plan (30 calls/min, 10k calls/month) it stays at 60 s so the key never runs dry.
+ */
+export const STRIP_TICK_MS = { pro: 10_000, demo: 60_000 } as const
+
+export function stripTickMs(plan: string | undefined): number {
+  return plan === 'pro' ? STRIP_TICK_MS.pro : STRIP_TICK_MS.demo
+}
+
+export function useProxyPlan() {
   const { settings } = useSettings()
   const cg = useCoinGecko()
   return useQuery({
+    queryKey: ['plan', settings.proxyUrl],
+    queryFn: () => cg.plan(),
+    staleTime: 3_600_000,
+    retry: 0,
+  })
+}
+
+export function useStripMarkets() {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  const tick = stripTickMs(useProxyPlan().data)
+  // 7-day lines and 24h change: one /coins/markets call every 2 min (the proxy caches 120 s).
+  const base = useQuery({
     queryKey: ['strip', settings.proxyUrl],
     queryFn: async () => {
       const rows = await cg.markets([...STRIP_COINS])
       const order = new Map<string, number>(STRIP_COINS.map((id, i) => [id, i]))
       return [...rows].sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
     },
-    refetchInterval: 60_000,
-    staleTime: 55_000,
+    refetchInterval: 120_000,
+    staleTime: 115_000,
   })
+  // Live price ticker: one /simple/price call every `tick` (10 s on Analyst, 60 s on Demo).
+  const live = useQuery({
+    queryKey: ['strip-live', settings.proxyUrl],
+    queryFn: () => cg.simplePrice([...STRIP_COINS]),
+    refetchInterval: tick,
+    staleTime: tick - 1_000,
+  })
+  const data = useMemo(() => {
+    if (!base.data) return base.data
+    const p = live.data
+    if (!p) return base.data
+    return base.data.map((m) => {
+      const price = usdPrice(p, m.id)
+      const ch = p[m.id]?.usd_24h_change
+      return {
+        ...m,
+        current_price: price ?? m.current_price,
+        price_change_percentage_24h: typeof ch === 'number' ? ch : m.price_change_percentage_24h,
+      }
+    })
+  }, [base.data, live.data])
+  return { ...base, data, tickMs: tick }
 }
 
 /** Live USD price of one coin for the chart's last point (/simple/price, cached 20 s by the proxy). */

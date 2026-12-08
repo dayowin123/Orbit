@@ -192,3 +192,33 @@ test('allowlist accepts the CoinGecko discovery, alert and token-scan calls', ()
   assert.equal(validateRequest('/api/v3/onchain/networks/eth/trending_pools', new URLSearchParams()).status, 403)
   assert.equal(ttlFor(`/onchain/networks/solana/tokens/${SKR}/info`), 300)
 })
+
+test('simple/price caches 10 s on a paid plan (markets strip ticks every 10 s) and 20 s on Demo', async () => {
+  for (const [plan, ttl] of [
+    ['pro', 10],
+    ['demo', 20],
+  ]) {
+    const f = async () =>
+      new Response('{"bitcoin":{"usd":1}}', { status: 200, headers: { 'content-type': 'application/json' } })
+    const r = await handle(
+      new Request('https://p/api/v3/simple/price?ids=bitcoin&vs_currencies=usd'),
+      { COINGECKO_PLAN: plan, COINGECKO_API_KEY: 'k' },
+      { fetch: f, cache: createCache() },
+    )
+    assert.equal(r.headers.get('cache-control'), `public, max-age=${ttl}`)
+  }
+})
+
+test('memecoins: /coins/markets with category=meme-token and order=volume_desc is allowed', () => {
+  const v = validateRequest(
+    '/api/v3/coins/markets',
+    new URLSearchParams({
+      vs_currency: 'usd',
+      category: 'meme-token',
+      order: 'volume_desc',
+      per_page: '20',
+      page: '1',
+    }),
+  )
+  assert.equal(v.ok, true)
+})

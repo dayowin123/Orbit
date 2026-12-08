@@ -21,14 +21,11 @@ import {
 import { Icon } from '@/components/icon'
 import { MarketsStrip } from '@/components/markets-strip'
 import { colors, space } from '@/constants/theme'
-import { useCoinSearch, useSolanaMovers, useTrending, useTrendingPools } from '@/services/discover'
+import { useCoinSearch, useSolanaMovers, useTrending, useTrendingMemecoins } from '@/services/discover'
 import { useAlerts } from '@/services/alerts'
 import { describeAlert } from '@/lib/alerts'
 import { extractMint } from '@/lib/onchain'
 import { formatUsd } from '@/lib/pricing'
-
-const compact = (n: number | null | undefined) =>
-  n == null ? '' : `$${Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)}`
 
 function CoinRow(p: {
   name: string
@@ -67,14 +64,14 @@ function CoinRow(p: {
   )
 }
 
-/** Discover: search, markets with live charts, CoinGecko trending, Solana ecosystem movers, trending pools, alerts. */
+/** Discover: search, markets with live charts, Trending on CoinGecko, trending memecoins, Solana ecosystem movers, alerts. */
 export default function DiscoverScreen() {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [moverSort, setMoverSort] = useState<'gainers' | 'losers'>('gainers')
   const trending = useTrending()
   const movers = useSolanaMovers()
-  const pools = useTrendingPools()
+  const memes = useTrendingMemecoins()
   const search = useCoinSearch(query)
   const { alerts, remove } = useAlerts()
   const mint = extractMint(query)
@@ -96,11 +93,11 @@ export default function DiscoverScreen() {
         refreshControl={
           <RefreshControl
             tintColor={colors.text}
-            refreshing={trending.isFetching || movers.isFetching || pools.isFetching}
+            refreshing={trending.isFetching || memes.isFetching || movers.isFetching}
             onRefresh={() => {
               trending.refetch()
+              memes.refetch()
               movers.refetch()
-              pools.refetch()
             }}
           />
         }
@@ -175,6 +172,26 @@ export default function DiscoverScreen() {
         </View>
 
         <View style={{ gap: space.sm }}>
+          <SectionHeader title="Trending memecoins" />
+          <Card style={{ paddingVertical: space.xs }}>
+            {memes.error ? <Muted>Memecoins are unavailable right now.</Muted> : null}
+            {(memes.data ?? []).slice(0, 8).map((m, i) => (
+              <View key={m.id}>
+                {i ? <Divider /> : null}
+                <CoinRow
+                  name={m.name}
+                  symbol={m.symbol.toUpperCase()}
+                  thumb={m.image}
+                  price={m.current_price}
+                  change={m.price_change_percentage_24h}
+                  onPress={() => router.push(`/coin/${m.id}`)}
+                />
+              </View>
+            ))}
+          </Card>
+        </View>
+
+        <View style={{ gap: space.sm }}>
           <Row style={{ marginTop: space.sm }}>
             <Body style={{ fontWeight: '600', fontSize: 17 }}>Solana ecosystem movers</Body>
             <Segmented
@@ -199,43 +216,6 @@ export default function DiscoverScreen() {
                   change={m.price_change_percentage_24h}
                   onPress={() => router.push(`/coin/${m.id}`)}
                 />
-              </View>
-            ))}
-          </Card>
-        </View>
-
-        <View style={{ gap: space.sm }}>
-          <SectionHeader title="Trending Solana pools" />
-          <Card style={{ paddingVertical: space.xs }}>
-            {pools.error ? <Muted>Trending pools are unavailable right now.</Muted> : null}
-            {(pools.data ?? []).slice(0, 8).map((p, i) => (
-              <View key={p.address}>
-                {i ? <Divider /> : null}
-                <Pressable
-                  onPress={() => p.baseTokenAddress && router.push(`/token/${p.baseTokenAddress}`)}
-                  style={{ paddingVertical: 10 }}
-                >
-                  <Row>
-                    <View style={{ flex: 1 }}>
-                      <Body style={{ fontWeight: '600' }} numberOfLines={1}>
-                        {p.name}
-                      </Body>
-                      <Muted numberOfLines={1}>
-                        {[
-                          p.dex,
-                          compact(p.liquidityUsd) && `liq ${compact(p.liquidityUsd)}`,
-                          compact(p.volume24hUsd) && `vol ${compact(p.volume24hUsd)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </Muted>
-                    </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Num>{p.priceUsd != null ? formatUsd(p.priceUsd) : '—'}</Num>
-                      <Change pct={p.change24hPct} />
-                    </View>
-                  </Row>
-                </Pressable>
               </View>
             ))}
           </Card>
