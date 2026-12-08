@@ -51,7 +51,7 @@ export interface RoundInfo {
  */
 export function currentRound(circle: Circle, now: Date = new Date()): RoundInfo {
   const n = totalRounds(circle)
-  if (n < 2) throw new Error('A Circle needs at least 2 members')
+  if (n < 1) throw new Error('A Circle needs at least 1 member')
   const start = parseStartDate(circle.startDate)
   const period = CADENCE_DAYS[circle.cadence] * DAY_MS
   const elapsed = now.getTime() - start

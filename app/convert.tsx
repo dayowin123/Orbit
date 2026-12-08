@@ -1,3 +1,4 @@
+import { useKeyboardInset } from '@/services/keyboard'
 import { useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Image, Modal, Pressable, View } from 'react-native'
@@ -104,6 +105,7 @@ function SidePicker({
       .filter((c) => !query || c.includes(query) || (CURRENCY_NAMES[c] ?? '').toLowerCase().includes(query))
       .map((code) => ({ kind: 'fiat' as const, code }))
   }, [tab, q, search.data, vs.data])
+  const keyboard = useKeyboardInset()
   const thumbs = new Map((search.data ?? []).map((c) => [c.id, c.thumb]))
 
   return (
@@ -138,6 +140,7 @@ function SidePicker({
             data={items}
             keyExtractor={sideKey}
             keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: keyboard + 24 }}
             ItemSeparatorComponent={Divider}
             renderItem={({ item }) => (
               <Pressable

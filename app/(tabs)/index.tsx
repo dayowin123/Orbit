@@ -165,7 +165,7 @@ export default function HomeScreen() {
                 </Muted>
                 <Body style={{ fontWeight: '600' }}>
                   {ev.kind === 'collect'
-                    ? `You collect a ${formatUsd(ev.amountUsd)} pot`
+                    ? `You collect a ${formatUsd(ev.amountUsd)} payout`
                     : `Pay your ${formatUsd(ev.amountUsd)} share`}
                 </Body>
                 <Button

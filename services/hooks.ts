@@ -6,6 +6,7 @@ import { CoinGeckoClient } from './coingecko'
 import { loadPortfolio } from './portfolio'
 import { checkGenesis, fetchCirclePayments } from './solana'
 import { loadCircles, loadLabels } from './storage'
+import { loadCircleMeta } from './circle-sync'
 import { Circle } from '@/lib/circle/types'
 import { SKR_COINGECKO_ID } from '@/lib/config'
 import { Point, rangeOf, RangeId } from '@/lib/chart'
@@ -284,4 +285,11 @@ export function useCirclePayments(circle: Circle | undefined) {
     enabled: !!circle,
     refetchInterval: 60_000,
   })
+}
+
+/** Shared Circle info from the proxy: member names/avatars, host, activity (cached on the phone). */
+export function useCircleMeta() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['circle-meta'], queryFn: loadCircleMeta, staleTime: Infinity })
+  return { meta: q.data ?? {}, refresh: () => qc.invalidateQueries({ queryKey: ['circle-meta'] }) }
 }

@@ -210,3 +210,12 @@ export function avatarForAddress(address: string | null | undefined): number {
 export function resolveAvatar(chosen: number | null | undefined, address: string | null | undefined): number {
   return typeof chosen === 'number' && chosen >= 0 && chosen < AVATAR_COUNT ? chosen : avatarForAddress(address)
 }
+
+/** A random avatar id, different from `not` when given. */
+export function randomAvatar(not?: number, random: () => number = Math.random): number {
+  for (let i = 0; i < 8; i++) {
+    const id = Math.floor(random() * AVATAR_COUNT) % AVATAR_COUNT
+    if (id !== not) return id
+  }
+  return ((not ?? 0) + 1) % AVATAR_COUNT
+}

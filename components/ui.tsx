@@ -1,6 +1,7 @@
-import React, { PropsWithChildren, ReactNode } from 'react'
+import React, { PropsWithChildren, ReactNode, useCallback, useEffect, useRef } from 'react'
 import {
   ActivityIndicator,
+  Dimensions,
   Linking,
   Pressable,
   Text as RNText,
@@ -18,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/theme'
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
 import { Icon, IconName } from './icon'
+import { emitInputFocus, onInputFocus, useKeyboard } from '@/services/keyboard'
 
 /**
  * App text. Always renders in the bundled Inter font (some phones, e.g. Samsung with a handwriting
@@ -41,21 +43,89 @@ export function Text({ style, ...rest }: TextProps) {
 
 export function TextInput(props: TextInputProps) {
   return (
-    <RNTextInput placeholderTextColor={colors.faint} {...props} style={[{ fontFamily: fonts.regular }, props.style]} />
+    <RNTextInput
+      placeholderTextColor={colors.faint}
+      {...props}
+      onFocus={(e) => {
+        emitInputFocus()
+        props.onFocus?.(e)
+      }}
+      style={[{ fontFamily: fonts.regular }, props.style]}
+    />
   )
 }
+
+/**
+ * A ScrollView that never lets the keyboard cover the field being typed in: it pads its bottom by
+ * the keyboard height and scrolls the focused input up into view (on open, and when moving between
+ * fields). Used by every scrolling screen.
+ */
+export const KeyboardAwareScrollView = React.forwardRef<
+  any,
+  React.ComponentProps<typeof ScrollView> & { extraBottom?: number }
+>(function KeyboardAwareScrollView({ contentContainerStyle, extraBottom = 48, onScroll, children, ...rest }, outer) {
+  const ref = useRef<any>(null)
+  const offset = useRef(0)
+  const kb = useKeyboard()
+  const kbRef = useRef(kb)
+  useEffect(() => {
+    kbRef.current = kb
+  }, [kb])
+
+  const reveal = useCallback(() => {
+    const k = kbRef.current
+    if (!k.height) return
+    const input = (RNTextInput as any).State?.currentlyFocusedInput?.()
+    if (!input?.measureInWindow || !ref.current) return
+    input.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+      const keyboardTop = k.top ?? Dimensions.get('window').height - k.height
+      const limit = keyboardTop - 24
+      if (y + h > limit) ref.current?.scrollTo({ y: offset.current + (y + h - limit), animated: true })
+      else if (y < 80) ref.current?.scrollTo({ y: Math.max(0, offset.current - (80 - y)), animated: true })
+    })
+  }, [])
+
+  // Keyboard opened (or changed size): reveal the focused field once the padding has applied.
+  useEffect(() => {
+    if (!kb.height) return
+    const t = setTimeout(reveal, 80)
+    return () => clearTimeout(t)
+  }, [kb.height, reveal])
+  // Moved to another field while the keyboard is already open.
+  useEffect(
+    () =>
+      onInputFocus(() => {
+        setTimeout(reveal, 250)
+      }),
+    [reveal],
+  )
+
+  return (
+    <ScrollView
+      ref={(r: any) => {
+        ref.current = r
+        if (typeof outer === 'function') outer(r)
+        else if (outer) outer.current = r
+      }}
+      keyboardShouldPersistTaps="handled"
+      scrollEventThrottle={32}
+      onScroll={(e) => {
+        offset.current = e.nativeEvent.contentOffset.y
+        onScroll?.(e)
+      }}
+      contentContainerStyle={[contentContainerStyle, { paddingBottom: extraBottom + kb.height }]}
+      {...rest}
+    >
+      {children}
+    </ScrollView>
+  )
+})
 
 export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
   const body = <View style={styles.body}>{children}</View>
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      {scroll ? (
-        <ScrollView contentContainerStyle={{ paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
-          {body}
-        </ScrollView>
-      ) : (
-        body
-      )}
+      {scroll ? <KeyboardAwareScrollView>{body}</KeyboardAwareScrollView> : body}
     </SafeAreaView>
   )
 }

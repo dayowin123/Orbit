@@ -18,8 +18,12 @@ import { Circle } from '@/lib/circle/types'
 import { changeLabel, formatUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
 import { SKR_COINGECKO_ID } from '@/lib/config'
 import { coingeckoIdsFor } from '@/lib/tokens'
+import { downsample } from '@/lib/widget-svg'
 
 export const WIDGET_NAME = 'OrbitWidget'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const shortDate = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
 
 /** The Circle the widget's pot line is about: the one with the member's next event, else the first active one. */
 function pickCircle(circles: Circle[], me: string): Circle | null {
@@ -33,13 +37,24 @@ function pickCircle(circles: Circle[], me: string): Circle | null {
   )
 }
 
-/** "Family pot $40.00/$60.00 · now $40.62": the current round's pot in USD, contributed vs live value. */
+/** "Family payout $40.00/$60.00 · now $40.62": the current round's payout in USD, collected vs live value. */
 export async function potLine(circle: Circle, prices: SimplePrice): Promise<string> {
+  return (await circleTile(circle, prices)).legacy
+}
+
+/** The widget's Circle tile: collected so far this round against the round's total payout. */
+export async function circleTile(circle: Circle, prices: SimplePrice) {
+  if (circle.members.length < 2)
+    return { line: 'Waiting for members', progress: 0, legacy: `${circle.name}: waiting for members` }
   const round = currentRound(circle).round
   const payments = (await fetchCirclePayments(circle)).filter((p) => p.round === round)
   const s = potSummary(payments, potUsd(circle), prices)
   const now = s.currentUsd !== null && s.contributedUsd > 0 ? ` · now ${formatUsd(s.currentUsd)}` : ''
-  return `${circle.name} pot ${formatUsd(s.contributedUsd)}/${formatUsd(s.targetUsd)}${now}`
+  return {
+    line: `${formatUsd(s.contributedUsd)} of ${formatUsd(s.targetUsd)} · round ${round}`,
+    progress: s.targetUsd > 0 ? s.contributedUsd / s.targetUsd : 0,
+    legacy: `${circle.name} payout ${formatUsd(s.contributedUsd)}/${formatUsd(s.targetUsd)}${now}`,
+  }
 }
 
 /** Gathers fresh values into a snapshot. Every step is best-effort; old values are kept on failure. */
@@ -67,6 +82,14 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
     if (p !== null) snap.skrPrice = formatUsd(p)
     snap.skrChange = usd24hChange(prices, SKR_COINGECKO_ID)
   } catch {}
+  try {
+    const chart = await cg.marketChart(SKR_COINGECKO_ID, 7)
+    const pts = downsample(
+      chart.prices.map((p) => p[1]),
+      48,
+    )
+    if (pts.length >= 2) snap.skrChart = pts
+  } catch {}
   if (address) {
     try {
       const pf = await loadPortfolio(address, settings.proxyUrl)
@@ -77,12 +100,24 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
     const ev = nextCircleEvent(circles, address)
     snap.nextEvent = ev
       ? ev.kind === 'collect'
-        ? `You collect ${formatUsd(ev.amountUsd)} · ${ev.circleName} · ${ev.date.toISOString().slice(5, 10)}`
-        : `Pay ${formatUsd(ev.amountUsd)} · ${ev.circleName} · ${ev.date.toISOString().slice(5, 10)}`
+        ? `You collect ${formatUsd(ev.amountUsd)} on ${shortDate(ev.date)}`
+        : `Pay ${formatUsd(ev.amountUsd)} by ${shortDate(ev.date)}`
       : null
     const circle = pickCircle(circles, address)
-    if (circle) snap.potValue = await potLine(circle, prices).catch(() => snap.potValue)
-    else snap.potValue = null
+    if (circle) {
+      const tile = await circleTile(circle, prices).catch(() => null)
+      if (tile) {
+        snap.potValue = tile.legacy
+        snap.circleName = circle.name
+        snap.circleLine = tile.line
+        snap.circleProgress = tile.progress
+      }
+    } else {
+      snap.potValue = null
+      snap.circleName = null
+      snap.circleLine = null
+      snap.circleProgress = null
+    }
     if (!prev || Date.now() - prev.updatedAt > 6 * 3_600_000) {
       snap.genesis = await checkGenesis(address)
         .then((m) => m.length > 0)

@@ -113,7 +113,7 @@ function RoundCard({
     <Card>
       <Row>
         <H2>
-          {asset.label} · pot {round.potUsdc.toFixed(2)} USDC
+          {asset.label} · prize {round.potUsdc.toFixed(2)} USDC
         </H2>
         <Muted>{round.entries.length} in</Muted>
       </Row>
@@ -168,7 +168,7 @@ function RoundCard({
 
 /**
  * Prediction rounds inside a Circle: stake USDC on where SOL or BTC will be when the timer ends.
- * Closest guess takes the whole pot, paid automatically from the Orbit escrow at the CoinGecko price.
+ * Closest guess wins the whole prize (all the stakes), paid automatically from the Orbit escrow at the CoinGecko price.
  */
 export function PredictionRounds({
   circleId,
@@ -189,7 +189,7 @@ export function PredictionRounds({
   const [duration, setDuration] = useState<PredDurationId>('1h')
 
   const done = (sig: string) =>
-    Alert.alert('Stake sent', 'You are in. Closest guess takes the pot when the timer ends.', [
+    Alert.alert('Stake sent', 'You are in. Closest guess wins the prize when the timer ends.', [
       { text: 'View', onPress: () => Linking.openURL(explorerTxUrl(sig)) },
       { text: 'OK' },
     ])

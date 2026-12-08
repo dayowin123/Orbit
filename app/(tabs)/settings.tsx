@@ -211,8 +211,8 @@ function SettingsBody() {
       <Card>
         <H2>Home-screen widget</H2>
         <Muted>
-          Long-press your home screen, then Widgets, then Orbit. Shows wallet value, Circle pot, SKR price and your next
-          round.
+          Long-press your home screen, then Widgets, then Orbit. Shows the SKR price with its 7-day chart, your wallet
+          balance and your Circle&apos;s progress.
         </Muted>
         <Row style={{ gap: space.sm }}>
           <Button

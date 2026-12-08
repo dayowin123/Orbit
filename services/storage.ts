@@ -87,6 +87,12 @@ export interface WidgetSnapshot {
   /** e.g. "+$1.20 (+0.80%) 24h" from CoinGecko 24h changes of the wallet's holdings. */
   walletChange?: string | null
   walletUp?: boolean | null
+  /** SKR 7-day USD prices from CoinGecko, downsampled for the widget chart. */
+  skrChart?: number[] | null
+  /** Circle tile: name, "$40 of $60 collected", progress 0..1. */
+  circleName?: string | null
+  circleLine?: string | null
+  circleProgress?: number | null
 }
 export const loadSnapshot = () => readJson<WidgetSnapshot | null>(K.snapshot, null)
 export const saveSnapshot = (s: WidgetSnapshot) => writeJson(K.snapshot, s)

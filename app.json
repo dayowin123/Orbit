@@ -101,11 +101,11 @@
             {
               "name": "OrbitWidget",
               "label": "Orbit",
-              "description": "Wallet value, Circle pot, SKR price and your next Circle round",
+              "description": "SKR price and 7-day chart, wallet balance and your Circle",
               "minWidth": "250dp",
-              "minHeight": "130dp",
+              "minHeight": "180dp",
               "targetCellWidth": 4,
-              "targetCellHeight": 2,
+              "targetCellHeight": 3,
               "previewImage": "./assets/widget-preview/orbit.png",
               "updatePeriodMillis": 1800000,
               "resizeMode": "horizontal|vertical"

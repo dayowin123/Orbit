@@ -196,10 +196,10 @@ test('chat: history is capped and must end with the user', () => {
 
 test('chat: size limits, bad JSON, method and missing binding', async () => {
   const ai = mockAI()
-  const big = await handle(chatReq({ messages: [{ role: 'user', content: 'x'.repeat(30_000) }] }), { AI: ai }, deps())
+  const big = await handle(chatReq({ messages: [{ role: 'user', content: 'x'.repeat(50_000) }] }), { AI: ai }, deps())
   assert.equal(big.status, 413)
   const ctx = await handle(
-    chatReq({ messages: [{ role: 'user', content: 'hi' }], context: { x: 'y'.repeat(7000) } }),
+    chatReq({ messages: [{ role: 'user', content: 'hi' }], context: { x: 'y'.repeat(15000) } }),
     { AI: ai },
     deps(),
   )

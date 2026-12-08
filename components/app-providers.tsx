@@ -1,5 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { PropsWithChildren, useEffect } from 'react'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { PropsWithChildren, useEffect, useMemo } from 'react'
+import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { PublicKey } from '@solana/web3.js'
 import {
@@ -8,7 +9,9 @@ import {
   WalletAuthorization,
   WalletAuthorizationCache,
 } from '@wallet-ui/react-native-web3js'
-import { SettingsProvider } from '@/components/settings-provider'
+import { SettingsProvider, useSettings } from '@/components/settings-provider'
+import { resolveAvatar } from '@/lib/avatars'
+import { syncCircles } from '@/services/circle-sync'
 import { RPC_URL, SOLANA_CHAIN } from '@/lib/config'
 import { LEGACY_WALLET_KEYS } from '@/lib/settings'
 import { CONNECTION_CONFIG } from '@/services/solana'
@@ -90,6 +93,7 @@ export function AppProviders({ children }: PropsWithChildren) {
           cache={walletCache}
         >
           <WalletSync />
+          <CircleSyncer />
           {children}
         </MobileWalletProvider>
       </SettingsProvider>
@@ -104,5 +108,45 @@ function WalletSync() {
   useEffect(() => {
     if (address) saveWalletAddress(address)
   }, [address])
+  return null
+}
+
+/**
+ * Keeps Circles in step with the other members' phones: on connect, when Orbit comes to the
+ * front, and every 30 s while it is open. New members and "you were added" show as notifications.
+ */
+function CircleSyncer() {
+  const { account } = useMobileWallet()
+  const address = account?.publicKey.toBase58() ?? null
+  const { settings } = useSettings()
+  const qc = useQueryClient()
+  const profile = useMemo(
+    () => ({ name: settings.name, avatar: resolveAvatar(settings.avatarId, address) }),
+    [settings.name, settings.avatarId, address],
+  )
+  useEffect(() => {
+    if (!address) return
+    let alive = true
+    const run = () =>
+      syncCircles(address, { profile })
+        .then(() => {
+          if (!alive) return
+          qc.invalidateQueries({ queryKey: ['circles'] })
+          qc.invalidateQueries({ queryKey: ['circle-meta'] })
+        })
+        .catch(() => {})
+    run()
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') run()
+    }, 30_000)
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') run()
+    })
+    return () => {
+      alive = false
+      clearInterval(timer)
+      sub.remove()
+    }
+  }, [address, profile, qc])
   return null
 }

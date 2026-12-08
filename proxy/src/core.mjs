@@ -5,6 +5,7 @@
  * - Responses are cached in memory for a short TTL to stay inside free-plan limits.
  */
 
+import { handleCircles, memoryStore } from './circles.mjs'
 import {
   chatTurn,
   CHAT_MODEL,
@@ -147,6 +148,26 @@ const CORS = {
   'access-control-allow-headers': 'content-type',
 }
 
+const localCircleStore = memoryStore()
+
+/** Circle sync goes to the CircleHub Durable Object when bound, else to an in-memory store (Node server, tests). */
+async function handleCircleSync(request, env, deps) {
+  if (env.CIRCLE_HUB) {
+    try {
+      const stub = env.CIRCLE_HUB.get(env.CIRCLE_HUB.idFromName('hub'))
+      const res = await stub.fetch(request)
+      return new Response(res.body, {
+        status: res.status,
+        headers: { 'content-type': 'application/json; charset=utf-8', ...CORS },
+      })
+    } catch {
+      return json(502, { error: 'Circle sync is unavailable right now' })
+    }
+  }
+  const r = await handleCircles(request, deps.circleStore ?? localCircleStore, deps.now ? deps.now() : Date.now())
+  return json(r.status, r.body)
+}
+
 function json(status, body, extra = {}) {
   return new Response(JSON.stringify(body), {
     status,
@@ -167,6 +188,7 @@ export async function handle(request, env, deps = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   const url = new URL(request.url)
   if (url.pathname === '/ai/chat' || url.pathname === '/ai/tts') return handleAi(request, url, env, deps)
+  if (url.pathname.startsWith('/circles/')) return handleCircleSync(request, env, deps)
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
   if (url.pathname.startsWith('/pred/')) {
     try {
@@ -183,6 +205,7 @@ export async function handle(request, env, deps = {}) {
       hasKey: Boolean((env.COINGECKO_API_KEY || '').trim()),
       ai: Boolean(env.AI),
       predictions: Boolean((env.PRED_ESCROW_SECRET || '').trim()),
+      circles: Boolean(env.CIRCLE_HUB),
     })
   }
   const v = validateRequest(url.pathname, url.searchParams)

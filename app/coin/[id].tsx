@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Alert, Image, RefreshControl, ScrollView, View } from 'react-native'
+import { Alert, Image, RefreshControl, View } from 'react-native'
 import {
   Attribution,
   Body,
@@ -15,6 +15,7 @@ import {
   Row,
   Segmented,
   styles,
+  KeyboardAwareScrollView,
 } from '@/components/ui'
 import { PriceChart } from '@/components/price-chart'
 import { AlertForm } from '@/components/alert-form'
@@ -84,8 +85,8 @@ export default function CoinScreen() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: m ? m.name : 'Coin' }} />
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
+      <KeyboardAwareScrollView
+        contentContainerStyle={[styles.body, { gap: space.lg }]}
         scrollEnabled={!scrub}
         refreshControl={
           <RefreshControl
@@ -193,7 +194,7 @@ export default function CoinScreen() {
             />
           ) : null}
         </Card>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   )
 }

@@ -9,6 +9,8 @@ import { Icon } from '@/components/icon'
 import { useProfile } from '@/services/profile'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { setLabel, upsertCircle } from '@/services/storage'
+import { publishCircle } from '@/services/circle-sync'
+import { avatarForAddress } from '@/lib/avatars'
 import { pickContactName } from '@/services/contacts'
 import { expectScan } from '@/services/scan-bus'
 import { generateCircleId, validateCircle } from '@/lib/circle/invite'
@@ -83,6 +85,12 @@ export default function NewCircleScreen() {
     if (errors.length) return setError(errors.join('\n'))
     for (const m of finalList) if (m.name && m.name !== 'You') await setLabel(m.address, m.name)
     await upsertCircle(circle)
+    // Share it so added wallets see it (and get notified) and people who scan the QR show up here.
+    const names: Record<string, string> = {}
+    for (const m of finalList) if (m.name && m.name !== 'You') names[m.address] = m.name
+    await publishCircle(circle, { host: me, profile: { name: profile.name, avatar: profile.avatar }, names }).catch(
+      () => null, // offline: the background sync shares it later
+    )
     refresh()
     refreshLabels()
     router.replace(`/circle/${circle.id}?share=1`)
@@ -121,14 +129,13 @@ export default function NewCircleScreen() {
 
       <Card>
         <H2>Members and payout order</H2>
-        <Muted>Member 1 collects in round 1, member 2 in round 2, and so on. Use the arrows to reorder.</Muted>
+        <Muted>
+          Member 1 collects in round 1, member 2 in round 2, and so on. Use the arrows to reorder. You can also start
+          alone and let people join by scanning the QR.
+        </Muted>
         {finalList.map((m, i) => (
           <Row key={m.address} style={{ paddingVertical: 4 }}>
-            {m.address === me ? (
-              <Avatar id={profile.avatar} size={28} />
-            ) : (
-              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.cardAlt }} />
-            )}
+            <Avatar id={m.address === me ? profile.avatar : avatarForAddress(m.address)} size={28} />
             <View style={{ flex: 1 }}>
               <Body>
                 {i + 1}. {m.name || labels[m.address] || shortAddress(m.address)}

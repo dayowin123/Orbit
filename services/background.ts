@@ -5,6 +5,7 @@ import { notifyNow } from './notifications'
 import { loadCircles, loadLabels, loadSeenPayments, loadWalletAddress, saveSeenPayments } from './storage'
 import { refreshWidget } from '@/widget/update'
 import { checkAlerts } from './alerts'
+import { syncCircles } from './circle-sync'
 import { formatUsd } from '@/lib/pricing'
 
 export const BACKGROUND_TASK = 'orbit-circle-watch'
@@ -17,6 +18,8 @@ export const BACKGROUND_TASK = 'orbit-circle-watch'
  */
 TaskManager.defineTask(BACKGROUND_TASK, async () => {
   try {
+    // New Circles this wallet was added to, and members who joined, become notifications.
+    await syncCircles(await loadWalletAddress()).catch(() => 0)
     await checkNewPayments().catch(() => 0)
     await checkAlerts().catch(() => 0)
     await refreshWidget()

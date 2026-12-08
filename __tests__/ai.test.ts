@@ -109,9 +109,15 @@ describe('AI assistant: memory and context', () => {
       circles: [circle],
       prices: { SOL: 140 },
       contacts: ['Sam'],
+      userName: 'Bromo',
+      names: { [ALICE]: 'Alice' },
+      hosts: { fam123: ALICE },
+      settings: { notifications: true, voiceReplies: false, avatarId: 3 },
       now: new Date('2026-12-06T12:00:00Z'),
     })
-    expect(ctx.walletConnected).toBe(true)
+    expect((ctx.user as any).walletConnected).toBe(true)
+    expect((ctx.user as any).name).toBe('Bromo')
+    expect((ctx.settings as any).voiceReplies).toBe(false)
     expect(ctx.walletValueUsd).toBe(123.46)
     expect(ctx.payableTokens).toEqual(['USDC', 'USDT', 'SOL', 'cbBTC', 'whETH'])
     expect(ctx.network).toBe('solana-mainnet')
@@ -119,15 +125,24 @@ describe('AI assistant: memory and context', () => {
     expect(json.includes(ALICE)).toBe(false)
     expect(json.includes(ME)).toBe(false)
     const c = (ctx.circles as any[])[0]
-    expect(c).toMatchObject({ name: 'Family', shareUsd: 20, potUsd: 40, round: 1, yourPayoutDate: '2026-12-08' })
+    expect(c).toMatchObject({
+      name: 'Family',
+      shareUsd: 20,
+      payoutPerRoundUsd: 40,
+      round: 1,
+      yourPayoutDate: '2026-12-08',
+    })
+    expect(c.createdBy).toBe('Alice')
+    expect(c.members.map((m: any) => m.name)).toEqual(['Alice', 'you', expect.stringContaining('…')])
+    expect(c.collectorThisRound).toBe('Alice')
     expect(c.youPayThisRound).toBe(true)
     expect(ctx.nextCircleEvent).toMatchObject({ kind: 'collect', date: '2026-12-08' })
-    expect(json.length).toBeLessThan(6000)
+    expect(json.length).toBeLessThan(14000)
   })
 
   it('works with no wallet connected', () => {
     const ctx = buildAssistantContext({ address: null, circles: [] })
-    expect(ctx.walletConnected).toBe(false)
+    expect((ctx.user as any).walletConnected).toBe(false)
     expect(ctx.nextCircleEvent).toBeNull()
   })
 })

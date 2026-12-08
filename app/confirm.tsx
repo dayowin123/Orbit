@@ -194,7 +194,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
               {quote.bufferBps > 0 ? (
                 <Muted>
                   Includes a {VOLATILE_BUFFER_BPS / 100}% buffer for price moves while you sign (≈{' '}
-                  {formatUsd(quote.valueUsd)}). The pot is credited {formatUsd(quote.usd)}.
+                  {formatUsd(quote.valueUsd)}). The payout is credited {formatUsd(quote.usd)}.
                 </Muted>
               ) : (
                 <Muted>Stablecoin: priced at its live CoinGecko rate, rounded up to the smallest unit.</Muted>

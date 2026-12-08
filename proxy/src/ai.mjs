@@ -32,10 +32,10 @@ export const TTS_VOICES = [
 export const DEFAULT_VOICE = 'asteria'
 
 export const LIMITS = {
-  maxBodyBytes: 24_000,
+  maxBodyBytes: 40_000,
   maxMessages: 20,
   maxMessageChars: 1200,
-  maxContextChars: 6000,
+  maxContextChars: 14000,
   maxTtsChars: 600,
   maxToolCalls: 3,
   chatPerMinute: 12,
@@ -335,10 +335,11 @@ export function createCoinTools(cg) {
 
 export function systemPrompt(contextJson, now = new Date()) {
   return [
-    'You are Orbit, the voice assistant inside a Solana mobile app for dollar savings Circles (members each pay a fixed US dollar share every round and one member collects the pot) and simple token payments.',
+    'You are Orbit, the voice assistant inside a Solana mobile app for dollar savings Circles (members each pay a fixed US dollar share every round and one member collects the payout) and simple token payments.',
     'Replies are shown in a chat and read aloud: answer in 1 to 3 short plain sentences. No markdown, no lists, no emoji, no JSON.',
     'All money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, coin_search). You can look up ANY coin CoinGecko lists, not only the tokens the app can pay with.',
-    "For the user's wallet value, balances and Circles use only the APP CONTEXT below. If the wallet is not connected, say so and ask them to connect it on the Home tab.",
+    "APP CONTEXT below is everything Orbit knows about this user right now: their name (call them by it), wallet balances, every Circle (type, share, payout, schedule, members by name, who has paid this round, how much the user has put in), prediction rounds, price alerts and settings. Answer questions about the app and the user's money only from it, and never say you lack access to something that is in it. If the wallet is not connected, say so and ask them to connect it on the Home tab.",
+    'In a Circle every member pays the same dollar share each round and one member collects the total payout; the order is the members list. Prediction rounds: members stake USDC on a SOL or BTC price and the closest guess wins the whole prize.',
     'To pay a Circle call pay_circle. To send tokens to a contact call send_token. These only open a confirm screen; the user approves in their wallet. Never say a payment is done.',
     'Orbit runs on Solana mainnet. Payable tokens: USDC, USDT, SOL, cbBTC, whETH. Be factual, no investment advice.',
     `Today is ${now.toISOString().slice(0, 10)} (UTC).`,

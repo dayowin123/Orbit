@@ -3,24 +3,37 @@ import { useEffect, useRef, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
+import { OrbitLogo } from '@/components/orbit-logo'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
 import { Attribution, Chip, H1, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
 import { colors, radius, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
-import { useCircles, useLabels, useMarket, usePortfolio, useWalletAddress } from '@/services/hooks'
+import {
+  useCircleMeta,
+  useCircles,
+  useGenesis,
+  useLabels,
+  useMarket,
+  usePortfolio,
+  useWalletAddress,
+} from '@/services/hooks'
+import { useQueryClient } from '@tanstack/react-query'
+import { fetchCirclePayments } from '@/services/solana'
+import type { CirclePayment } from '@/lib/chain/payments'
+import type { PredRound } from '@/lib/predict'
 import { loadAddressBook } from '@/services/contacts'
 import { respond } from '@/services/assistant'
 import { askOrbit } from '@/services/ai'
 import { speak, stopSpeaking } from '@/services/tts'
-import { clearChat, loadChat, saveChat } from '@/services/storage'
+import { clearChat, loadAlerts, loadChat, saveChat } from '@/services/storage'
 import { parseIntent } from '@/lib/intents'
 import { buildAssistantContext, ChatMessage, mentionsPrice } from '@/lib/ai'
 import { COINGECKO_ATTRIBUTION, SKR_COINGECKO_ID } from '@/lib/config'
 import { usdPrice } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
 
-const GREETING =
-  "Hi, I'm Orbit. Ask me about any coin's price, how your wallet is doing, or your Circles. I can also start a Circle payment or send tokens; you always confirm in your wallet."
+const greeting = (name: string) =>
+  `Hi${name.trim() ? ` ${name.trim()}` : ''}, I'm Orbit. Ask me about any coin, your wallet, your Circles and who has paid, or your prediction rounds. I can also start a payment; you always confirm in your wallet.`
 
 const SUGGESTIONS = [
   'How much is my wallet worth?',
@@ -38,6 +51,9 @@ export default function VoiceScreen() {
   const { labels } = useLabels()
   const portfolio = usePortfolio()
   const market = useMarket()
+  const { meta } = useCircleMeta()
+  const genesis = useGenesis()
+  const qc = useQueryClient()
   const [listening, setListening] = useState(false)
   const [partial, setPartial] = useState('')
   const [typed, setTyped] = useState('')
@@ -88,6 +104,44 @@ export default function VoiceScreen() {
     return out
   }
 
+  /** Everything else Ask should know: who has paid in each Circle, member names, prediction rounds, alerts. */
+  async function gatherAppState() {
+    const within = <T,>(p: Promise<T>, ms: number, fallback: T) =>
+      Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))])
+    const mineCircles = circles.filter((c) => !address || c.members.includes(address)).slice(0, 8)
+    const payments: Record<string, CirclePayment[]> = {}
+    await Promise.all(
+      mineCircles.map(async (c) => {
+        payments[c.id] = await within(
+          qc.fetchQuery({ queryKey: ['payments', c.id], queryFn: () => fetchCirclePayments(c), staleTime: 60_000 }),
+          5_000,
+          [] as CirclePayment[],
+        )
+      }),
+    )
+    const names: Record<string, string> = {}
+    const hosts: Record<string, string> = {}
+    for (const c of mineCircles) {
+      const m = meta[c.id]
+      if (m?.host) hosts[c.id] = m.host
+      for (const a of c.members) {
+        const n = labels[a] || m?.profiles[a]?.name
+        if (n) names[a] = n
+      }
+    }
+    const predictions: PredRound[] = mineCircles.flatMap(
+      (c) =>
+        (qc.getQueriesData<PredRound[]>({ queryKey: ['pred-rounds'] }).find(([k]) => k[2] === c.id)?.[1] ??
+          []) as PredRound[],
+    )
+    const alerts = (await loadAlerts().catch(() => [])).map((a) => ({
+      symbol: a.symbol,
+      condition: a.condition,
+      value: a.value,
+    }))
+    return { payments, names, hosts, predictions, alerts }
+  }
+
   async function handle(text: string) {
     stopSpeaking()
     const history = push({ role: 'user', content: text })
@@ -99,9 +153,19 @@ export default function VoiceScreen() {
     let offline = false
     let navigate: Awaited<ReturnType<typeof respond>>['navigate']
     try {
+      const extra = await gatherAppState()
       const context = buildAssistantContext({
         address,
+        userName: settings.name,
+        ...extra,
+        settings: {
+          notifications: settings.notifications,
+          voiceReplies: settings.voiceReplies,
+          avatarId: settings.avatarId,
+        },
+        genesis: genesis.data ? genesis.data.length > 0 : null,
         walletUsd: portfolio.data?.totalUsd ?? null,
+        walletChange24hUsd: portfolio.data?.change24hUsd ?? null,
         holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
         circles,
         prices: livePrices(),
@@ -194,7 +258,10 @@ export default function VoiceScreen() {
       <View style={{ flex: 1 }}>
         <View style={[styles.body, { flex: 1, paddingBottom: space.sm + keyboard }]}>
           <Row>
-            <H1>Ask</H1>
+            <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+              <OrbitLogo size={34} />
+              <H1>Ask Orbit</H1>
+            </Row>
             {chat.length ? (
               <Text
                 accessibilityRole="button"
@@ -210,43 +277,57 @@ export default function VoiceScreen() {
             style={{ flex: 1 }}
             contentContainerStyle={{ gap: space.sm, paddingVertical: space.sm }}
           >
-            {[{ role: 'assistant', content: GREETING } as ChatMessage, ...chat].map((m, i) => (
+            {[{ role: 'assistant', content: greeting(settings.name) } as ChatMessage, ...chat].map((m, i) => (
               <View
                 key={i}
-                style={{ alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '86%', gap: 2 }}
+                style={{
+                  alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                  maxWidth: '92%',
+                  flexDirection: 'row',
+                  alignItems: 'flex-end',
+                  gap: 6,
+                }}
               >
-                <View
-                  style={{
-                    backgroundColor: m.role === 'user' ? colors.accent : colors.card,
-                    borderWidth: m.role === 'user' ? 0 : 0.5,
-                    borderColor: colors.border,
-                    paddingVertical: 10,
-                    paddingHorizontal: 14,
-                    borderRadius: radius.lg,
-                    borderBottomRightRadius: m.role === 'user' ? 4 : radius.lg,
-                    borderBottomLeftRadius: m.role === 'user' ? radius.lg : 4,
-                  }}
-                >
-                  <Text
-                    style={{ color: m.role === 'user' ? colors.onAccent : colors.text, fontSize: 15, lineHeight: 21 }}
+                {m.role === 'assistant' ? <OrbitLogo size={26} /> : null}
+                <View style={{ flexShrink: 1, gap: 2 }}>
+                  <View
+                    style={{
+                      backgroundColor: m.role === 'user' ? colors.accent : colors.card,
+                      borderWidth: m.role === 'user' ? 0 : 0.5,
+                      borderColor: colors.border,
+                      paddingVertical: 10,
+                      paddingHorizontal: 14,
+                      borderRadius: radius.lg,
+                      borderBottomRightRadius: m.role === 'user' ? 4 : radius.lg,
+                      borderBottomLeftRadius: m.role === 'user' ? radius.lg : 4,
+                    }}
                   >
-                    {m.content}
-                  </Text>
+                    <Text
+                      style={{ color: m.role === 'user' ? colors.onAccent : colors.text, fontSize: 15, lineHeight: 21 }}
+                    >
+                      {m.content}
+                    </Text>
+                  </View>
+                  {m.coingecko ? (
+                    <Text
+                      accessibilityRole="link"
+                      style={[styles.attribution, { fontSize: 11 }]}
+                      onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
+                    >
+                      {COINGECKO_ATTRIBUTION.text}
+                    </Text>
+                  ) : null}
+                  {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
                 </View>
-                {m.coingecko ? (
-                  <Text
-                    accessibilityRole="link"
-                    style={[styles.attribution, { fontSize: 11 }]}
-                    onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
-                  >
-                    {COINGECKO_ATTRIBUTION.text}
-                  </Text>
-                ) : null}
-                {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
               </View>
             ))}
             {partial ? <Muted>{partial}…</Muted> : null}
-            {busy ? <Muted>Thinking…</Muted> : null}
+            {busy ? (
+              <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+                <OrbitLogo size={26} />
+                <Muted>Thinking…</Muted>
+              </Row>
+            ) : null}
           </ScrollView>
           {!started ? (
             <ScrollView

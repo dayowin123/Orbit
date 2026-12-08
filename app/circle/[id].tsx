@@ -1,15 +1,16 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Linking, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import * as Clipboard from 'expo-clipboard'
-import { Attribution, Body, Button, Card, H1, H2, Muted, Row, Screen } from '@/components/ui'
+import { Attribution, Body, Button, Card, ErrorText, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
 import { useProfile } from '@/services/profile'
 import { colors, space } from '@/constants/theme'
 import {
+  useCircleMeta,
   useCirclePayments,
   useCircles,
   useLabels,
@@ -17,14 +18,18 @@ import {
   usePriceHistories,
   useWalletAddress,
 } from '@/services/hooks'
-import { removeCircle } from '@/services/storage'
+import { removeCircle, setLabel, upsertCircle } from '@/services/storage'
+import { publishCircle, syncCircles } from '@/services/circle-sync'
+import { expectScan } from '@/services/scan-bus'
+import { activityLine } from '@/lib/circle/sync'
+import { avatarForAddress } from '@/lib/avatars'
 import { roundStatus } from '@/lib/chain/payments'
 import { checkQuotedPrice, potSummary } from '@/lib/circle/ledger'
 import { currentRound, potUsd, recipientForRound, roundDueDate, totalRounds } from '@/lib/circle/rounds'
 import { buildInviteUrl } from '@/lib/circle/invite'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { formatUnits } from '@/lib/quote'
-import { shortAddress } from '@/lib/address'
+import { isValidAddress, shortAddress } from '@/lib/address'
 import { explorerTxUrl } from '@/lib/config'
 import { getPayToken, tokensFor } from '@/lib/tokens'
 
@@ -32,9 +37,17 @@ export default function CircleScreen() {
   const { id, share } = useLocalSearchParams<{ id: string; share?: string }>()
   const router = useRouter()
   const { circles, refresh } = useCircles()
-  const { labels } = useLabels()
+  const { labels, refresh: refreshLabels } = useLabels()
   const me = useWalletAddress()
   const circle = circles.find((c) => c.id === id)
+  const { meta, refresh: refreshMeta } = useCircleMeta()
+  const shared = circle ? meta[circle.id] : undefined
+  const [refreshing, setRefreshing] = useState(false)
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
+  const [newAddr, setNewAddr] = useState('')
+  const [newName, setNewName] = useState('')
+  const [addBusy, setAddBusy] = useState(false)
+  const [addError, setAddError] = useState<string | null>(null)
   const market = useMarket()
   const profile = useProfile()
   const payments = useCirclePayments(circle)
@@ -42,9 +55,11 @@ export default function CircleScreen() {
     (payments.data ?? []).map((p) => getPayToken(p.token)?.coingeckoId).filter((x): x is string => !!x),
   )
 
+  // Once per screen open (the Circle object changes every time sync brings news).
+  const hasCircle = !!circle
   useEffect(() => {
-    if (share && circle) Alert.alert('Circle created', 'Share the QR code or link so members can join.')
-  }, [share, circle])
+    if (share && hasCircle) Alert.alert('Circle created', 'Share the QR code or link so members can join.')
+  }, [share, hasCircle])
 
   if (!circle) {
     return (
@@ -58,14 +73,63 @@ export default function CircleScreen() {
   const info = currentRound(circle)
   const round = info.round
   const status = roundStatus(circle, payments.data ?? [], round)
-  const name = (a: string) => (a === me ? 'You' : (labels[a] ?? shortAddress(a)))
-  // The user's own avatar next to their name; other members get a neutral placeholder.
-  const mark = (address: string) =>
-    address === me ? (
-      <Avatar id={profile.avatar} size={22} />
-    ) : (
-      <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.cardAlt }} />
-    )
+  const name = (a: string) => (a === me ? 'You' : labels[a] || shared?.profiles[a]?.name || shortAddress(a))
+  // Everyone gets a picture: yours, the one a member chose, or one derived from their wallet.
+  const mark = (address: string) => (
+    <Avatar
+      id={address === me ? profile.avatar : (shared?.profiles[address]?.avatar ?? avatarForAddress(address))}
+      size={22}
+    />
+  )
+  const iHost = !!me && (shared ? shared.host === me : circle.members[0] === me)
+  const waiting = circle.members.length < 2
+
+  const refreshAll = async () => {
+    setRefreshing(true)
+    try {
+      await Promise.all([
+        payments.refetch(),
+        syncCircles(me, { profile: { name: profile.name, avatar: profile.avatar } }).catch(() => 0),
+      ])
+      refresh()
+      refreshMeta()
+      setCheckedAt(new Date())
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const addMember = async () => {
+    const a = newAddr.trim()
+    if (!isValidAddress(a)) return setAddError('That is not a valid Solana address')
+    if (circle.members.includes(a)) return setAddError('That wallet is already in this Circle')
+    if (circle.members.length >= 20) return setAddError('A Circle can have at most 20 members')
+    setAddBusy(true)
+    setAddError(null)
+    try {
+      const next = { ...circle, members: [...circle.members, a] }
+      if (newName.trim()) await setLabel(a, newName.trim())
+      await publishCircle(next, {
+        host: me!,
+        profile: { name: profile.name, avatar: profile.avatar },
+        names: newName.trim() ? { [a]: newName.trim() } : {},
+      })
+      await upsertCircle(next)
+      setNewAddr('')
+      setNewName('')
+      refresh()
+      refreshLabels()
+      refreshMeta()
+      Alert.alert(
+        'Member added',
+        `${newName.trim() || shortAddress(a)} will see this Circle in Orbit and get a notification.`,
+      )
+    } catch (e) {
+      setAddError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAddBusy(false)
+    }
+  }
   const pot = potUsd(circle)
   const summary = potSummary(status.paid, pot, market.data ?? null)
   const priceCheckOf = (p: (typeof status.paid)[number]) =>
@@ -80,7 +144,7 @@ export default function CircleScreen() {
       <H1>{circle.name}</H1>
       <Muted>
         {formatUsd(circle.amountUsd)} {circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} ·{' '}
-        {circle.members.length} members · Solana mainnet
+        {circle.members.length} member{circle.members.length === 1 ? '' : 's'}
       </Muted>
       <Muted>
         Pay in{' '}
@@ -89,6 +153,15 @@ export default function CircleScreen() {
           .join(', ')}{' '}
         at the live CoinGecko price.
       </Muted>
+
+      {waiting ? (
+        <Card style={{ borderColor: colors.accent }}>
+          <H2>Waiting for members</H2>
+          <Muted>
+            Share the QR below. When someone scans it and joins, they appear here and you get a notification.
+          </Muted>
+        </Card>
+      ) : null}
 
       <Card>
         <Muted>
@@ -102,7 +175,7 @@ export default function CircleScreen() {
         <H2>
           {name(info.recipient)} collect{info.recipient === me ? '' : 's'} this round
         </H2>
-        <Body>Pot this round: {formatUsd(pot)}</Body>
+        <Body>Payout this round: {formatUsd(pot)}</Body>
         {info.nextRecipient ? (
           <Muted>
             Next: {name(info.nextRecipient)} on {info.nextDueDate?.toDateString()}
@@ -128,7 +201,7 @@ export default function CircleScreen() {
 
       <Card>
         <Row>
-          <H2>Pot value · round {round}</H2>
+          <H2>Payout so far · round {round}</H2>
           <Muted>{market.isFetching ? 'pricing…' : 'live'}</Muted>
         </Row>
         <H1>
@@ -208,7 +281,14 @@ export default function CircleScreen() {
           </Row>
         ))}
         {payments.error ? <Muted>Could not read the chain right now. Pull down later.</Muted> : null}
-        <Button title="Refresh from chain" variant="secondary" onPress={() => payments.refetch()} />
+        <Button
+          title={refreshing ? 'Checking the chain…' : 'Refresh from chain'}
+          icon="refresh"
+          variant="secondary"
+          loading={refreshing}
+          onPress={refreshAll}
+        />
+        {checkedAt ? <Muted>Checked at {checkedAt.toLocaleTimeString()}</Muted> : null}
       </Card>
 
       <PredictionRounds circleId={circle.id} me={me} name={name} />
@@ -238,9 +318,57 @@ export default function CircleScreen() {
         })}
       </Card>
 
+      {iHost ? (
+        <Card>
+          <H2>Add a member</H2>
+          <Muted>They get a notification in Orbit and the Circle shows on their phone.</Muted>
+          <Field
+            label="Wallet address"
+            value={newAddr}
+            onChangeText={setNewAddr}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="Solana address"
+          />
+          <Field label="Name (optional)" value={newName} onChangeText={setNewName} placeholder="e.g. Sam" />
+          {addError ? <ErrorText error={addError} /> : null}
+          <Row style={{ gap: space.sm }}>
+            <Button
+              title="Scan"
+              icon="scan"
+              variant="secondary"
+              style={{ flex: 1 }}
+              onPress={() => {
+                expectScan((data) => setNewAddr(data.replace(/^solana:/, '').split('?')[0]))
+                router.push('/scan?mode=address')
+              }}
+            />
+            <Button title="Add" icon="plus" loading={addBusy} style={{ flex: 1 }} onPress={addMember} />
+          </Row>
+        </Card>
+      ) : null}
+
+      {shared?.activity.length ? (
+        <Card>
+          <H2>Activity</H2>
+          {[...shared.activity]
+            .reverse()
+            .slice(0, 8)
+            .map((a, i) => (
+              <Row key={`${a.t}-${i}`} style={{ justifyContent: 'flex-start', gap: space.sm }}>
+                {mark(a.who)}
+                <Body style={{ flex: 1 }}>{activityLine(a, name)}</Body>
+                <Muted>{new Date(a.t).toDateString().slice(4, 10)}</Muted>
+              </Row>
+            ))}
+        </Card>
+      ) : null}
+
       <Card style={{ alignItems: 'center' }}>
         <H2>Invite members</H2>
-        <Muted>Members scan this in Orbit to add the Circle. The QR holds the full Circle: no server needed.</Muted>
+        <Muted>
+          Friends scan this in Orbit and tap Join. Everyone in the Circle sees them join and gets a notification.
+        </Muted>
         <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12, marginVertical: space.sm }}>
           <QRCode value={inviteUrl} size={220} ecl="M" />
         </View>

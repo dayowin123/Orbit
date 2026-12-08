@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Image, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Image, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
   Attribution,
@@ -17,6 +17,7 @@ import {
   SectionHeader,
   Segmented,
   styles,
+  KeyboardAwareScrollView,
 } from '@/components/ui'
 import { Icon } from '@/components/icon'
 import { MarketsStrip } from '@/components/markets-strip'
@@ -87,9 +88,8 @@ export default function DiscoverScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAwareScrollView
+        contentContainerStyle={[styles.body, { gap: space.lg }]}
         refreshControl={
           <RefreshControl
             tintColor={colors.text}
@@ -247,7 +247,7 @@ export default function DiscoverScreen() {
           </Card>
         </View>
         <Attribution onchain />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   )
 }

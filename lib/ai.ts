@@ -5,7 +5,9 @@
  */
 import { Intent } from './intents'
 import { Circle } from './circle/types'
-import { currentRound, nextCircleEvent, nextPayout, payersForRound, potUsd } from './circle/rounds'
+import { currentRound, nextCircleEvent, nextPayout, payersForRound, potUsd, roundDueDate } from './circle/rounds'
+import type { CirclePayment } from './chain/payments'
+import type { PredRound } from './predict'
 import { tokensFor } from './tokens'
 
 export interface ChatMessage {
@@ -99,66 +101,142 @@ export function mentionsPrice(text: string): boolean {
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`
 const day = (d: Date) => d.toISOString().slice(0, 10)
 
+export interface ContextMember {
+  name: string
+  avatar?: number | null
+}
+
 export interface ContextInput {
   address: string | null
+  /** The user's own name from Profile / Settings. */
+  userName?: string
   walletUsd?: number | null
+  walletChange24hUsd?: number | null
   holdings?: { symbol: string; amount: number; valueUsd: number | null }[]
   circles: Circle[]
+  /** On-chain contributions per Circle id (all rounds). */
+  payments?: Record<string, CirclePayment[]>
+  /** Names of members per address (labels, then the names members chose). */
+  names?: Record<string, string>
+  /** Who created each Circle. */
+  hosts?: Record<string, string>
+  predictions?: PredRound[]
+  alerts?: { symbol: string; condition: string; value: number }[]
+  settings?: { notifications: boolean; voiceReplies: boolean; avatarId?: number | null }
+  genesis?: boolean | null
   prices?: Record<string, number | null>
   contacts?: string[]
   now?: Date
 }
 
-/** Compact snapshot of the app state for the model (no keys, no full member addresses). */
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * Snapshot of everything Orbit knows, for the model: the user, wallet, every Circle (terms,
+ * members by name, who has paid, what the user put in), prediction rounds, alerts and settings.
+ * No keys and no full addresses of other people.
+ */
 export function buildAssistantContext(i: ContextInput): Record<string, unknown> {
   const now = i.now ?? new Date()
   const me = i.address
+  const nameOf = (a: string) => (a === me ? 'you' : (i.names?.[a] ?? short(a)))
   const circles = i.circles
     .filter((c) => !me || c.members.includes(me))
     .slice(0, 8)
     .map((c) => {
+      const pays = i.payments?.[c.id] ?? []
       let round: Record<string, unknown> = {}
       try {
         const info = currentRound(c, now)
+        const owed = payersForRound(c, info.round)
+        const paidNow = new Set(pays.filter((p) => p.round === info.round).map((p) => p.payer))
         round = {
-          stage: info.stage,
+          stage: c.members.length < 2 ? 'waiting_for_members' : info.stage,
           round: info.round,
           rounds: c.members.length,
           roundDue: day(info.dueDate),
-          collectorThisRound: me && info.recipient === me ? 'you' : short(info.recipient),
-          youPayThisRound: me ? info.stage !== 'completed' && payersForRound(c, info.round).includes(me) : null,
+          collectorThisRound: nameOf(info.recipient),
+          paidThisRound: owed.filter((m) => paidNow.has(m)).map(nameOf),
+          notPaidThisRound: owed.filter((m) => !paidNow.has(m)).map(nameOf),
+          collectedSoFarThisRoundUsd: cents(
+            pays.filter((p) => p.round === info.round).reduce((t, p) => t + p.usdValue, 0),
+          ),
+          youPayThisRound: me ? info.stage !== 'completed' && owed.includes(me) : null,
+          youPaidThisRound: me ? paidNow.has(me) : null,
           nextRoundDue: info.nextDueDate ? day(info.nextDueDate) : null,
+          nextCollector: info.nextRecipient ? nameOf(info.nextRecipient) : null,
         }
       } catch {}
       const payout = me ? nextPayout([c], me, now) : null
+      const mine = me ? pays.filter((p) => p.payer === me) : []
+      const received = me ? pays.filter((p) => p.recipient === me) : []
       return {
         name: c.name,
+        type: `Savings Circle (rotating payout), ${c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'}`,
+        createdBy: i.hosts?.[c.id] ? nameOf(i.hosts[c.id]) : null,
+        youAreHost: !!me && i.hosts?.[c.id] === me,
         shareUsd: c.amountUsd,
-        potUsd: potUsd(c),
-        cadence: c.cadence,
-        members: c.members.length,
+        payoutPerRoundUsd: potUsd(c),
+        startDate: c.startDate,
+        members: c.members.map((m, idx) => ({
+          name: nameOf(m),
+          collectsInRound: idx + 1,
+          collectsOn: day(roundDueDate(c, idx + 1)),
+        })),
         ...round,
+        youHavePaidInTotalUsd: cents(mine.reduce((t, p) => t + p.usdValue, 0)),
+        yourPayments: mine.slice(-6).map((p) => ({ round: p.round, usd: p.usdValue, token: p.token })),
+        youHaveReceivedUsd: cents(received.reduce((t, p) => t + p.usdValue, 0)),
         yourPayoutDate: payout ? day(payout.date) : null,
       }
     })
   const next = me ? nextCircleEvent(i.circles, me, now) : null
+  const circleName = new Map(i.circles.map((c) => [c.id, c.name]))
   return {
-    walletConnected: !!me,
-    address: me ? short(me) : null,
+    user: {
+      name: i.userName?.trim() || null,
+      walletConnected: !!me,
+      address: me ? short(me) : null,
+      seekerGenesisToken: i.genesis ?? null,
+    },
     network: 'solana-mainnet',
     payableTokens: tokensFor().map((t) => t.symbol),
-    walletValueUsd: typeof i.walletUsd === 'number' ? Math.round(i.walletUsd * 100) / 100 : null,
+    walletValueUsd: typeof i.walletUsd === 'number' ? cents(i.walletUsd) : null,
+    walletChange24hUsd: typeof i.walletChange24hUsd === 'number' ? cents(i.walletChange24hUsd) : null,
     balances: (i.holdings ?? [])
       .filter((h) => h.amount > 0)
       .slice(0, 12)
       .map((h) => ({
         symbol: h.symbol,
         amount: Number(h.amount.toPrecision(6)),
-        valueUsd: h.valueUsd === null ? null : Math.round(h.valueUsd * 100) / 100,
+        valueUsd: h.valueUsd === null ? null : cents(h.valueUsd),
       })),
+    circleCount: circles.length,
     circles,
     nextCircleEvent: next
       ? { kind: next.kind, circle: next.circleName, date: day(next.date), amountUsd: next.amountUsd }
+      : null,
+    predictionRounds: (i.predictions ?? []).slice(0, 6).map((r) => ({
+      circle: circleName.get(r.circleId) ?? null,
+      asset: r.asset.toUpperCase(),
+      status: r.status,
+      guessesCloseAt: new Date(r.lock * 1000).toISOString(),
+      endsAt: new Date(r.end * 1000).toISOString(),
+      prizeUsdc: r.potUsdc,
+      players: r.entries.length,
+      yourGuessUsd: me ? (r.entries.find((e) => e.player === me)?.guess ?? null) : null,
+      yourStakeUsdc: me ? (r.entries.find((e) => e.player === me)?.stakeUsdc ?? null) : null,
+      winners: r.settled ? r.settled.winners.map(nameOf) : null,
+      finalPriceUsd: r.settled?.priceUsd ?? null,
+    })),
+    priceAlerts: (i.alerts ?? []).slice(0, 10),
+    settings: i.settings
+      ? {
+          notifications: i.settings.notifications,
+          voiceReplies: i.settings.voiceReplies,
+          avatar:
+            typeof i.settings.avatarId === 'number' ? `picture ${i.settings.avatarId + 1} of 30` : 'wallet default',
+        }
       : null,
     livePricesUsd: i.prices ?? {},
     contacts: (i.contacts ?? []).slice(0, 30),

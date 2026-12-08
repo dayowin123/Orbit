@@ -88,8 +88,8 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
       const ev = nextPayout(pool, ctx.address)
       if (!ev) return say('You have no payouts coming up. Your turns in these Circles have already passed.')
       return say(
-        `You collect a pot worth ${formatUsd(ev.amountUsd)} from ${ev.circleName} ${when(ev.date)}.`,
-        `You collect a pot worth ${spokenUsd(ev.amountUsd)} from ${ev.circleName} ${when(ev.date)}.`,
+        `You collect a payout worth ${formatUsd(ev.amountUsd)} from ${ev.circleName} ${when(ev.date)}.`,
+        `You collect a payout worth ${spokenUsd(ev.amountUsd)} from ${ev.circleName} ${when(ev.date)}.`,
       )
     }
 

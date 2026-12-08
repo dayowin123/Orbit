@@ -14,3 +14,13 @@ binding = "AI"
 # Escrow key, never commit it:  npx wrangler secret put PRED_ESCROW_SECRET
 [triggers]
 crons = ["* * * * *"]
+
+# Circle sync: members see who joined, and wallets added to a Circle find it. One SQLite Durable
+# Object on the free plan; wrangler creates it on deploy (no id to copy).
+[[durable_objects.bindings]]
+name = "CIRCLE_HUB"
+class_name = "CircleHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CircleHub"]

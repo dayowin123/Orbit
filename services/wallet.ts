@@ -6,6 +6,7 @@ import {
   CONNECT_TIMEOUT_MS,
   isUserCancel,
   RETURN_GRACE_MS,
+  SIGN_TIMEOUT_MS,
   shouldResetAuthorization,
   WalletClosedError,
   walletErrorMessage,
@@ -13,6 +14,7 @@ import {
   WalletStage,
   withTimeout,
 } from '@/lib/wallet-errors'
+import { base58Encode } from '@/lib/base58'
 import { saveWalletAddress } from './storage'
 
 export interface WalletProblem {
@@ -112,4 +114,26 @@ export function useWalletConnect() {
   }, [disconnect])
 
   return { connect: run, reset, busy, problem, dismiss: () => setProblem(null) }
+}
+
+/**
+ * Signs a plain text message with the connected wallet (Mobile Wallet Adapter sign_messages): one
+ * approval, no transaction, no fee. Returns the Ed25519 signature in base58. Wallets return the
+ * signed payload as message + signature, so the signature is the last 64 bytes.
+ */
+export function useSignText() {
+  const { signMessages } = useMobileWallet()
+  return useCallback(
+    async (text: string): Promise<string> => {
+      const msg = new TextEncoder().encode(text)
+      const signed = (await rejectOnReturn(
+        withTimeout(signMessages(msg), SIGN_TIMEOUT_MS, 'sign'),
+        'sign',
+      )) as Uint8Array
+      const bytes = signed instanceof Uint8Array ? signed : new Uint8Array(signed as ArrayLike<number>)
+      if (bytes.length < 64) throw new Error('The wallet did not return a signature')
+      return base58Encode(bytes.slice(bytes.length - 64))
+    },
+    [signMessages],
+  )
 }

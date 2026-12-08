@@ -84,8 +84,7 @@ export default function WalletScreen() {
         ) : (
           <>
             <Card style={{ gap: space.xs }}>
-              <Row>
-                <Muted>Solana mainnet</Muted>
+              <Row style={{ justifyContent: 'flex-start' }}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Copy address"

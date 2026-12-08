@@ -41,7 +41,7 @@ export function validateCircle(c: Circle): string[] {
   if (!(c.cadence in CADENCE_DAYS)) errors.push('Cadence must be weekly or biweekly')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.startDate) || Number.isNaN(Date.parse(c.startDate)))
     errors.push('Start date must be YYYY-MM-DD')
-  if (!Array.isArray(c.members) || c.members.length < 2) errors.push('A Circle needs at least 2 members')
+  if (!Array.isArray(c.members) || c.members.length < 1) errors.push('A Circle needs at least 1 member')
   if (c.members?.length > MAX_MEMBERS) errors.push(`A Circle can have at most ${MAX_MEMBERS} members`)
   const seen = new Set<string>()
   for (const m of c.members ?? []) {

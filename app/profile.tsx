@@ -2,13 +2,13 @@ import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { Body, Button, Card, Field, H1, H2, Label, Muted, Row, Screen } from '@/components/ui'
+import { Body, Button, Card, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
 import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
 import { useCircles } from '@/services/hooks'
 import { useProfile } from '@/services/profile'
-import { ALL_AVATARS } from '@/lib/avatars'
+import { ALL_AVATARS, randomAvatar } from '@/lib/avatars'
 import { MAX_NAME_LENGTH } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 
@@ -71,11 +71,7 @@ export default function ProfileScreen() {
       <Card style={{ gap: space.md }}>
         <Row>
           <H2>Avatar</H2>
-          {profile.chosenAvatar !== null ? (
-            <Muted onPress={() => profile.setAvatar(null)}>Use wallet default</Muted>
-          ) : (
-            <Label>Wallet default</Label>
-          )}
+          <Muted onPress={() => profile.setAvatar(randomAvatar(profile.avatar))}>Random</Muted>
         </Row>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md, justifyContent: 'space-between' }}>
           {ALL_AVATARS.map((id) => (
@@ -91,7 +87,7 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        <Muted>Pictures are made by Orbit and stored on this phone.</Muted>
+        <Muted>Pictures are made by Orbit. Your Circle members see the one you pick.</Muted>
       </Card>
       <Button title="Done" variant="secondary" onPress={() => router.back()} />
     </Screen>

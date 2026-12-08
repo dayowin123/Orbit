@@ -8,9 +8,16 @@ import { useWalletAddress } from './hooks'
 export function useProfile() {
   const { settings, update, ready } = useSettings()
   const address = useWalletAddress()
-  const setName = useCallback((n: string) => update({ name: cleanName(n), namePrompted: true }), [update])
+  const setName = useCallback(
+    (n: string, avatar?: number) =>
+      update({ name: cleanName(n), namePrompted: true, ...(avatar !== undefined ? { avatarId: avatar } : {}) }),
+    [update],
+  )
   const setAvatar = useCallback((id: number | null) => update({ avatarId: id }), [update])
-  const skipNamePrompt = useCallback(() => update({ namePrompted: true }), [update])
+  const skipNamePrompt = useCallback(
+    (avatar?: number) => update({ namePrompted: true, ...(avatar !== undefined ? { avatarId: avatar } : {}) }),
+    [update],
+  )
   return {
     ready,
     name: settings.name,

@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Image, Linking, RefreshControl, ScrollView, View } from 'react-native'
-import { Attribution, Body, Button, Card, H1, H2, Muted, Row, styles } from '@/components/ui'
+import { Image, Linking, RefreshControl, View } from 'react-native'
+import { Attribution, Body, Button, Card, H1, H2, Muted, Row, styles, KeyboardAwareScrollView } from '@/components/ui'
 import { AlertForm } from '@/components/alert-form'
 import { colors } from '@/constants/theme'
 import { useTokenReport } from '@/services/discover'
@@ -46,8 +46,8 @@ export default function TokenScreen() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: t ? `${t.symbol} check` : 'Token check' }} />
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingBottom: 48 }]}
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.body}
         refreshControl={
           <RefreshControl
             tintColor={colors.text}
@@ -153,7 +153,7 @@ export default function TokenScreen() {
           </Card>
         ) : null}
         <Attribution onchain />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   )
 }

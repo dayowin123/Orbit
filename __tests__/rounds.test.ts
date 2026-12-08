@@ -75,8 +75,8 @@ describe('circle round math', () => {
     expect(daysUntil(new Date('2026-12-07T00:00:00Z'), new Date('2026-12-07T10:00:00Z'))).toBe(0)
   })
 
-  it('rejects circles with fewer than two members', () => {
-    expect(() => currentRound(makeCircle({ members: [keys[0]] }))).toThrow()
+  it('rejects circles with no members', () => {
+    expect(() => currentRound(makeCircle({ members: [] }))).toThrow()
   })
 })
 

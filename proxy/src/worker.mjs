@@ -2,6 +2,7 @@
 // Prediction rounds escrow (optional): npx wrangler secret put PRED_ESCROW_SECRET
 import { handle } from './core.mjs'
 import { settleDue } from './predict.mjs'
+export { CircleHub } from './circles.mjs'
 
 export default {
   async fetch(request, env) {
