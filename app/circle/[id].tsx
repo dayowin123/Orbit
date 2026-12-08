@@ -6,6 +6,7 @@ import * as Clipboard from 'expo-clipboard'
 import { Attribution, Body, Button, Card, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
 import { Icon } from '@/components/icon'
+import { PredictionRounds } from '@/components/prediction-rounds'
 import { useProfile } from '@/services/profile'
 import { colors, space } from '@/constants/theme'
 import {
@@ -209,6 +210,8 @@ export default function CircleScreen() {
         {payments.error ? <Muted>Could not read the chain right now. Pull down later.</Muted> : null}
         <Button title="Refresh from chain" variant="secondary" onPress={() => payments.refetch()} />
       </Card>
+
+      <PredictionRounds circleId={circle.id} me={me} name={name} />
 
       <Card>
         <H2>Schedule</H2>

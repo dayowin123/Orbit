@@ -9,3 +9,8 @@ COINGECKO_PLAN = "demo"
 # Workers AI (free daily allocation) for /ai/chat and /ai/tts. No key needed: wrangler binds it on deploy.
 [ai]
 binding = "AI"
+
+# Prediction rounds: settle finished rounds every minute (free plan allows cron triggers).
+# Escrow key, never commit it:  npx wrangler secret put PRED_ESCROW_SECRET
+[triggers]
+crons = ["* * * * *"]

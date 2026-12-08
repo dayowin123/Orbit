@@ -16,6 +16,7 @@ import {
   ttsAudio,
   TTS_VOICES,
 } from './ai.mjs'
+import { handlePred } from './predict.mjs'
 
 export const ROUTES = [
   { pattern: /^\/ping$/, params: [], ttl: 30 },
@@ -167,6 +168,13 @@ export async function handle(request, env, deps = {}) {
   const url = new URL(request.url)
   if (url.pathname === '/ai/chat' || url.pathname === '/ai/tts') return handleAi(request, url, env, deps)
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
+  if (url.pathname.startsWith('/pred/')) {
+    try {
+      return await handlePred(url, env, deps, json)
+    } catch {
+      return json(502, { error: 'Prediction rounds are unavailable right now' })
+    }
+  }
   if (url.pathname === '/' || url.pathname === '/health') {
     return json(200, {
       ok: true,
@@ -174,6 +182,7 @@ export async function handle(request, env, deps = {}) {
       plan: String(env.COINGECKO_PLAN || 'demo'),
       hasKey: Boolean((env.COINGECKO_API_KEY || '').trim()),
       ai: Boolean(env.AI),
+      predictions: Boolean((env.PRED_ESCROW_SECRET || '').trim()),
     })
   }
   const v = validateRequest(url.pathname, url.searchParams)

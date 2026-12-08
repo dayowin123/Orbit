@@ -146,7 +146,16 @@ const SOL_FEE_RESERVE = 10_000n
  */
 export async function buildTransfer(
   conn: Connection,
-  args: { payer: string; recipient: string; mint: string | null; decimals: number; amountRaw: bigint; memo?: string },
+  args: {
+    payer: string
+    recipient: string
+    mint: string | null
+    decimals: number
+    amountRaw: bigint
+    memo?: string
+    /** Extra SOL sent to the recipient wallet alongside the payment (prediction escrow fees). */
+    tipLamports?: bigint
+  },
 ) {
   const payer = new PublicKey(args.payer)
   const recipient = new PublicKey(args.recipient)
@@ -172,6 +181,9 @@ export async function buildTransfer(
       createAssociatedTokenAccountIdempotentInstruction(payer, dest, recipient, mint, program),
       createTransferCheckedInstruction(source, mint, dest, payer, raw, args.decimals, [], program),
     )
+  }
+  if (args.tipLamports && args.tipLamports > 0n) {
+    ixs.push(SystemProgram.transfer({ fromPubkey: payer, toPubkey: recipient, lamports: args.tipLamports }))
   }
   if (args.memo) ixs.push(createMemoInstruction(args.memo, [payer]))
   const { context, value } = await conn.getLatestBlockhashAndContext()

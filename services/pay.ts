@@ -12,6 +12,8 @@ export interface TransferRequest {
   /** Exact base units (from a CoinGecko-priced quote, or a typed amount). */
   amountRaw: bigint
   memo?: string
+  /** Extra SOL to the recipient (prediction escrow fees). */
+  tipLamports?: bigint
 }
 
 export interface TransferResult {
