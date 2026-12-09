@@ -95,9 +95,13 @@ export function useWalletConnect() {
     setBusy(true)
     setProblem(null)
     try {
-      await rejectOnReturn(withTimeout(connect(), CONNECT_TIMEOUT_MS, 'connect'), 'connect')
+      const pending = connect()
+      // If we give up waiting but the wallet answers later, keep that connection (the store saves it).
+      pending.catch(() => {})
+      await rejectOnReturn(withTimeout(pending, CONNECT_TIMEOUT_MS, 'connect'), 'connect')
       return true
     } catch (e) {
+      // Only a real "authorization failed" from the wallet clears the saved connection.
       if (shouldResetAuthorization(e, 'connect')) await resetWalletConnection(disconnect)
       if (mounted.current && my === attempt.current) setProblem(describeWalletError(e, 'connect'))
       return false

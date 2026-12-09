@@ -12,7 +12,7 @@
 export const CONNECT_TIMEOUT_MS = 60_000
 export const SIGN_TIMEOUT_MS = 120_000
 /** After Orbit comes back to the foreground with a wallet request still open, wait this long before calling it closed. */
-export const RETURN_GRACE_MS = 6_000
+export const RETURN_GRACE_MS = 15_000
 
 export type WalletStage = 'connect' | 'sign'
 
@@ -52,12 +52,10 @@ export const MAINNET_HINT =
 export function shouldResetAuthorization(e: unknown, stage: WalletStage = 'connect'): boolean {
   const code = codeOf(e)
   if (code === -1 || code === 'ERROR_AUTHORIZATION_FAILED') return true
-  // A connect that hangs can be a stale token; a slow signature is not (keep the user connected).
-  if (
-    stage === 'connect' &&
-    (e instanceof WalletTimeoutError || e instanceof WalletClosedError || code === 'ERROR_SESSION_TIMEOUT')
-  )
-    return true
+  // A slow or closed wallet is not a bad token: never throw away a connection for that. Phantom can
+  // take several seconds to hand the answer back after it returns to Orbit, and wiping the saved
+  // authorization then is what made a fresh connect look like it "connected and dropped".
+  if (e instanceof WalletTimeoutError || e instanceof WalletClosedError) return false
   return /authori[sz]ation (failed|invalid|revoked|expired)|auth[_ ]?token/i.test(rawOf(e))
 }
 

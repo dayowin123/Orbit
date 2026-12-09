@@ -179,8 +179,8 @@ describe('wallet errors', () => {
 
   it('clears a stale authorization only when a stale token can be the cause', () => {
     expect(shouldResetAuthorization(Object.assign(new Error('auth'), { code: -1 }))).toBe(true)
-    expect(shouldResetAuthorization(new WalletTimeoutError('connect'))).toBe(true)
-    expect(shouldResetAuthorization(new WalletClosedError('connect'))).toBe(true)
+    expect(shouldResetAuthorization(new WalletTimeoutError('connect'))).toBe(false)
+    expect(shouldResetAuthorization(new WalletClosedError('connect'))).toBe(false)
     // a slow or abandoned signature keeps the user connected
     expect(shouldResetAuthorization(new WalletTimeoutError('sign'), 'sign')).toBe(false)
     expect(shouldResetAuthorization(new WalletClosedError('sign'), 'sign')).toBe(false)
