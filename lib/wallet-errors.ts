@@ -5,9 +5,10 @@
  *    -4 not submitted (signed but the wallet could not send), -5 too many payloads
  *  - session errors (strings): ERROR_WALLET_NOT_FOUND, ERROR_SESSION_TIMEOUT, ERROR_SESSION_CLOSED,
  *    ERROR_ASSOCIATION_CANCELLED, ...
- * Orbit is mainnet-only. A wallet left in testnet/devnet mode (Phantom: Settings > Developer Settings >
+ * Orbit defaults to mainnet (a Test network setting uses devnet). A wallet left in the other mode (Phantom: Settings > Developer Settings >
  * Testnet Mode) can open and show nothing for a mainnet request, so the timeout text mentions it.
  */
+import { getActiveNetwork, NetworkId } from './config'
 
 export const CONNECT_TIMEOUT_MS = 60_000
 export const SIGN_TIMEOUT_MS = 120_000
@@ -44,6 +45,12 @@ const rawOf = (e: unknown) => (e instanceof Error ? e.message : String(e ?? ''))
 
 export const MAINNET_HINT =
   'Make sure your wallet is unlocked and on Solana mainnet (in Phantom, Testnet Mode must be off).'
+export const DEVNET_HINT =
+  'Orbit is on the Test network: make sure your wallet is unlocked and on Solana devnet (in Phantom, Settings > Developer Settings > Testnet Mode on, Solana Devnet).'
+
+/** The wallet hint for the network Orbit is on. */
+export const networkHint = (network: NetworkId = getActiveNetwork()) =>
+  network === 'devnet' ? DEVNET_HINT : MAINNET_HINT
 
 /** Phantom can hold a stuck session and never show the approval sheet; force stopping it clears that. */
 export const FORCE_STOP_HINT =
@@ -86,12 +93,12 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
   const code = codeOf(e)
   if (e instanceof WalletClosedError)
     return stage === 'connect'
-      ? `The wallet closed without approving Orbit. ${MAINNET_HINT} ${FORCE_STOP_HINT}`
+      ? `The wallet closed without approving Orbit. ${networkHint()} ${FORCE_STOP_HINT}`
       : 'Orbit did not get an answer from the wallet. If you approved it, the payment may still arrive: check your wallet activity before paying again.'
   if (e instanceof WalletTimeoutError || code === 'ERROR_SESSION_TIMEOUT')
     return stage === 'connect'
-      ? `The wallet opened but never approved the connection. ${MAINNET_HINT} Turning off Battery Saver also helps. ${FORCE_STOP_HINT}`
-      : `The wallet did not return a signature. If you approved it, check your wallet activity before paying again. ${MAINNET_HINT}`
+      ? `The wallet opened but never approved the connection. ${networkHint()} Turning off Battery Saver also helps. ${FORCE_STOP_HINT}`
+      : `The wallet did not return a signature. If you approved it, check your wallet activity before paying again. ${networkHint()}`
   if (code === 'ERROR_WALLET_NOT_FOUND' || /no installed wallet/i.test(raw))
     return 'No Solana wallet that supports Mobile Wallet Adapter is installed. Install Phantom, Solflare or the Solana Mobile Fake Wallet, then tap Retry.'
   if (code === -4)
@@ -102,6 +109,6 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
       : 'You cancelled the payment in your wallet. Nothing was sent.'
   if (shouldResetAuthorization(e, stage))
     return 'Your wallet did not accept the saved connection, so Orbit cleared it. Tap Retry to connect again.'
-  if (/cluster|chain|network/i.test(raw)) return `Network mismatch. ${MAINNET_HINT}`
+  if (/cluster|chain|network/i.test(raw)) return `Network mismatch. ${networkHint()}`
   return raw || 'Something went wrong with the wallet.'
 }

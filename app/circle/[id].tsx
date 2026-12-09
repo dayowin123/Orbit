@@ -3,7 +3,25 @@ import { useEffect, useState } from 'react'
 import { Alert, Linking, Share, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import * as Clipboard from 'expo-clipboard'
-import { Attribution, Body, Button, Card, ErrorText, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
+import {
+  Attribution,
+  Body,
+  Button,
+  Card,
+  Divider,
+  ErrorText,
+  Field,
+  H1,
+  H2,
+  ListRow,
+  ListSection,
+  Muted,
+  Pill,
+  ProgressBar,
+  Row,
+  Screen,
+  Stat,
+} from '@/components/ui'
 import { Avatar } from '@/components/avatar'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
@@ -27,20 +45,22 @@ import { avatarForAddress } from '@/lib/avatars'
 import { roundStatus } from '@/lib/chain/payments'
 import { checkQuotedPrice, potSummary } from '@/lib/circle/ledger'
 import { currentRound, potUsd, recipientForRound, roundDueDate, totalRounds } from '@/lib/circle/rounds'
+import { cadenceLabel, shortDay } from '@/lib/circle/summary'
 import { buildInviteUrl, buildShareUrl } from '@/lib/circle/invite'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { formatUnits } from '@/lib/quote'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { DEFAULT_PROXY_URL, explorerTxUrl } from '@/lib/config'
+import { DEFAULT_PROXY_URL, explorerTxUrl, networkLabel } from '@/lib/config'
 import { getPayToken, tokensFor } from '@/lib/tokens'
 
 export default function CircleScreen() {
   const { id, share } = useLocalSearchParams<{ id: string; share?: string }>()
   const router = useRouter()
-  const { circles, refresh } = useCircles()
+  const { circles, all, refresh } = useCircles()
   const { labels, refresh: refreshLabels } = useLabels()
   const me = useWalletAddress()
   const circle = circles.find((c) => c.id === id)
+  const elsewhere = !circle ? all.find((c) => c.id === id) : undefined
   const { meta, refresh: refreshMeta } = useCircleMeta()
   const shared = circle ? meta[circle.id] : undefined
   const [refreshing, setRefreshing] = useState(false)
@@ -49,6 +69,7 @@ export default function CircleScreen() {
   const [newName, setNewName] = useState('')
   const [addBusy, setAddBusy] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
+  const [showAdd, setShowAdd] = useState(false)
   const market = useMarket()
   const profile = useProfile()
   const { settings } = useSettings()
@@ -66,25 +87,29 @@ export default function CircleScreen() {
   if (!circle) {
     return (
       <Screen>
-        <H2>Circle not found</H2>
-        <Muted>It may have been removed from this phone. Scan the invite again to re-add it.</Muted>
+        <H2>
+          {elsewhere ? `${elsewhere.name} is on the ${networkLabel(elsewhere.network)} network` : 'Circle not found'}
+        </H2>
+        <Muted>
+          {elsewhere
+            ? `Switch to ${networkLabel(elsewhere.network)} in Settings > Advanced > Network to open it.`
+            : 'It may have been removed from this phone. Scan the invite again to re-add it.'}
+        </Muted>
       </Screen>
     )
   }
 
   const info = currentRound(circle)
   const round = info.round
+  const rounds = totalRounds(circle)
   const status = roundStatus(circle, payments.data ?? [], round)
   const name = (a: string) => (a === me ? 'You' : labels[a] || shared?.profiles[a]?.name || shortAddress(a))
   // Everyone gets a picture: yours, the one a member chose, or one derived from their wallet.
-  const mark = (address: string) => (
-    <Avatar
-      id={address === me ? profile.avatar : (shared?.profiles[address]?.avatar ?? avatarForAddress(address))}
-      size={22}
-    />
-  )
+  const avatarOf = (address: string) =>
+    address === me ? profile.avatar : (shared?.profiles[address]?.avatar ?? avatarForAddress(address))
   const iHost = !!me && (shared ? shared.host === me : circle.members[0] === me)
   const waiting = circle.members.length < 2
+  const test = circle.network === 'devnet'
 
   const refreshAll = async () => {
     setRefreshing(true)
@@ -119,6 +144,7 @@ export default function CircleScreen() {
       await upsertCircle(next)
       setNewAddr('')
       setNewName('')
+      setShowAdd(false)
       refresh()
       refreshLabels()
       refreshMeta()
@@ -132,6 +158,21 @@ export default function CircleScreen() {
       setAddBusy(false)
     }
   }
+
+  const confirmRemove = () =>
+    Alert.alert('Remove Circle?', 'This only removes it from this phone. Payments on chain are unaffected.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          await removeCircle(circle.id)
+          refresh()
+          router.back()
+        },
+      },
+    ])
+
   const pot = potUsd(circle)
   const summary = potSummary(status.paid, pot, market.data ?? null)
   const priceCheckOf = (p: (typeof status.paid)[number]) =>
@@ -139,54 +180,89 @@ export default function CircleScreen() {
   const drift =
     summary.currentUsd !== null && summary.contributedUsd > 0 ? summary.currentUsd - summary.contributedUsd : null
   const iOwe = !!me && info.stage !== 'completed' && status.unpaid.includes(me)
+  const iPaid = !!me && info.recipient !== me && !status.unpaid.includes(me) && circle.members.includes(me)
+  const owed = status.paid.length + status.unpaid.length
   const inviteUrl = buildInviteUrl(circle)
   const shareUrl = buildShareUrl(circle, settings.proxyUrl || DEFAULT_PROXY_URL)
+  const paidBy = new Map(status.paid.map((p) => [p.payer, p]))
+  const stageLabel =
+    info.stage === 'not_started'
+      ? `Starts ${shortDay(info.dueDate)}`
+      : info.stage === 'completed'
+        ? 'Completed'
+        : `Round ${round} of ${rounds}`
 
   return (
     <Screen>
-      <H1>{circle.name}</H1>
-      <Muted>
-        {formatUsd(circle.amountUsd)} {circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} ·{' '}
-        {circle.members.length} member{circle.members.length === 1 ? '' : 's'}
-      </Muted>
-      <Muted>
-        Pay in{' '}
-        {tokensFor()
-          .map((t) => t.symbol)
-          .join(', ')}{' '}
-        at the live CoinGecko price.
-      </Muted>
+      {/* Header */}
+      <View style={{ gap: space.xs }}>
+        <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+          <H1 style={{ flexShrink: 1 }}>{circle.name}</H1>
+          {test ? <Pill label="Test" tint={colors.amber} /> : null}
+        </Row>
+        <Muted>
+          {formatUsd(circle.amountUsd)} share · {cadenceLabel(circle.cadence)} · pay in{' '}
+          {tokensFor(circle.network)
+            .map((t) => t.symbol)
+            .join(', ')}
+        </Muted>
+      </View>
+
+      {/* Overview */}
+      <Card style={{ gap: space.md }}>
+        <Row style={{ gap: space.md }}>
+          <Stat label="Payout" value={formatUsd(pot)} />
+          <Stat label="Members" value={String(circle.members.length)} />
+          <Stat label="Round" value={info.stage === 'not_started' ? `– / ${rounds}` : `${round} / ${rounds}`} />
+        </Row>
+      </Card>
 
       {waiting ? (
-        <Card style={{ borderColor: colors.accent }}>
-          <H2>Waiting for members</H2>
-          <Muted>
-            Share the QR below. When someone scans it and joins, they appear here and you get a notification.
-          </Muted>
+        <Card style={{ borderColor: colors.amber }}>
+          <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+            <Icon name="user" size={18} color={colors.amber} />
+            <H2>Waiting for members</H2>
+          </Row>
+          <Muted>Share the invite below. When someone joins, they appear here and you get a notification.</Muted>
         </Card>
       ) : null}
 
-      <Card>
-        <Muted>
-          {info.stage === 'not_started'
-            ? 'Round 1 starts'
-            : info.stage === 'completed'
-              ? 'Final round'
-              : `Round ${round} of ${totalRounds(circle)}`}{' '}
-          · {info.dueDate.toDateString()}
-        </Muted>
-        <H2>
-          {name(info.recipient)} collect{info.recipient === me ? '' : 's'} this round
-        </H2>
-        <Body>Payout this round: {formatUsd(pot)}</Body>
-        {info.nextRecipient ? (
-          <Muted>
-            Next: {name(info.nextRecipient)} on {info.nextDueDate?.toDateString()}
-          </Muted>
+      {/* This round */}
+      <Card style={{ gap: space.md }}>
+        <Row>
+          <Muted>{stageLabel}</Muted>
+          <Muted>{info.dueDate.toDateString().slice(4)}</Muted>
+        </Row>
+        <Row style={{ justifyContent: 'flex-start', gap: space.md }}>
+          <Avatar id={avatarOf(info.recipient)} size={40} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <H2>
+              {name(info.recipient)} collect{info.recipient === me ? '' : 's'} {formatUsd(pot)}
+            </H2>
+            {info.nextRecipient ? (
+              <Muted>
+                Next: {name(info.nextRecipient)} on {info.nextDueDate ? shortDay(info.nextDueDate) : ''}
+              </Muted>
+            ) : null}
+          </View>
+        </Row>
+        {!waiting && info.stage !== 'not_started' ? (
+          <View style={{ gap: 6 }}>
+            <Row>
+              <Muted>Paid this round</Muted>
+              <Muted style={{ fontVariant: ['tabular-nums'] }}>
+                {payments.isFetching && !payments.data ? 'checking…' : `${status.paid.length} of ${owed}`}
+              </Muted>
+            </Row>
+            <ProgressBar
+              value={owed ? status.paid.length / owed : 0}
+              tint={owed > 0 && status.paid.length === owed ? colors.green : colors.accent}
+            />
+          </View>
         ) : null}
         {iOwe ? (
           <Button
-            title={`Pay your ${formatUsd(circle.amountUsd)} share to ${name(info.recipient)}`}
+            title={`Pay your ${formatUsd(circle.amountUsd)} share`}
             onPress={() =>
               router.push({
                 pathname: '/confirm',
@@ -194,7 +270,7 @@ export default function CircleScreen() {
               })
             }
           />
-        ) : me && info.recipient !== me && !status.unpaid.includes(me) && circle.members.includes(me) ? (
+        ) : iPaid ? (
           <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
             <Icon name="check" size={16} color={colors.green} />
             <Body style={{ color: colors.green }}>You have paid this round</Body>
@@ -202,126 +278,209 @@ export default function CircleScreen() {
         ) : null}
       </Card>
 
-      <Card>
-        <Row>
-          <H2>Payout so far · round {round}</H2>
-          <Muted>{market.isFetching ? 'pricing…' : 'live'}</Muted>
-        </Row>
-        <H1>
-          {formatUsd(summary.contributedUsd)} <Muted>of {formatUsd(summary.targetUsd)}</Muted>
-        </H1>
-        <Muted>Credited in dollars at the moment each member paid.</Muted>
-        {summary.currentUsd !== null && summary.contributedUsd > 0 ? (
-          <Body>
-            Worth {formatUsd(summary.currentUsd)} now
-            {drift !== null && Math.abs(drift) >= 0.01 ? (
-              <Body style={{ color: drift >= 0 ? colors.green : colors.red }}>
-                {' '}
-                ({drift >= 0 ? '+' : ''}
-                {formatUsd(drift)} since paid)
-              </Body>
-            ) : null}
-          </Body>
-        ) : null}
-        {summary.byToken.length ? <Muted>By token</Muted> : null}
-        {summary.byToken.map((t) => (
-          <Row key={t.token}>
-            <Body>{formatTokenAmount(Number(formatUnits(t.amountRaw, t.decimals)), t.token)}</Body>
-            <Muted>
-              {formatUsd(t.usdAtPayment)} paid{t.usdNow !== null ? ` · ${formatUsd(t.usdNow)} now` : ''}
-            </Muted>
-          </Row>
-        ))}
-        {summary.byMember.length ? <Muted>By member</Muted> : null}
-        {summary.byMember.map((m) => (
-          <View key={m.member} style={{ gap: 2 }}>
-            <Row>
-              <Body>{name(m.member)}</Body>
-              <Body>{formatUsd(m.usdAtPayment)}</Body>
-            </Row>
-            {m.payments.map((p) => {
-              const check = priceCheckOf(p)
-              return (
-                <Muted key={p.signature}>
-                  {formatTokenAmount(Number(formatUnits(p.amountRaw, p.decimals)), p.token)} @ $
-                  {p.priceUsd.toLocaleString('en-US', { maximumFractionDigits: 6 })}
-                  {check.status === 'ok'
-                    ? ' · matches CoinGecko'
-                    : check.status === 'mismatch'
-                      ? ` · ${(check.deviation * 100).toFixed(1)}% off CoinGecko ($${check.refPrice.toLocaleString('en-US', { maximumFractionDigits: 6 })})`
-                      : ''}
-                </Muted>
-              )
-            })}
-          </View>
-        ))}
-        {!summary.byMember.length ? <Muted>No contributions yet this round.</Muted> : null}
-      </Card>
-
-      <Card>
-        <Row>
-          <H2>Who has paid (round {round})</H2>
-          <Muted>
-            {payments.isFetching ? 'checking…' : `${status.paid.length}/${status.paid.length + status.unpaid.length}`}
-          </Muted>
-        </Row>
-        {status.paid.map((p) => (
-          <Row key={p.payer}>
-            <Row style={{ justifyContent: 'flex-start', gap: space.sm, flex: 1 }}>
-              {mark(p.payer)}
-              <Body style={{ flex: 1 }}>
-                {name(p.payer)} · {formatUsd(p.usdValue)} in {p.token}
-              </Body>
-              <Icon name="check" size={16} color={colors.green} />
-            </Row>
-            <Muted onPress={() => Linking.openURL(explorerTxUrl(p.signature))}>view tx</Muted>
-          </Row>
-        ))}
-        {status.unpaid.map((a) => (
-          <Row key={a} style={{ justifyContent: 'flex-start', gap: space.sm }}>
-            {mark(a)}
-            <Body style={{ color: colors.muted }}>{name(a)} · not paid yet</Body>
-          </Row>
-        ))}
-        {payments.error ? <Muted>Could not read the chain right now. Pull down later.</Muted> : null}
-        <Button
-          title={refreshing ? 'Checking the chain…' : 'Refresh from chain'}
-          icon="refresh"
-          variant="secondary"
-          loading={refreshing}
-          onPress={refreshAll}
-        />
-        {checkedAt ? <Muted>Checked at {checkedAt.toLocaleTimeString()}</Muted> : null}
-      </Card>
-
-      <PredictionRounds circleId={circle.id} me={me} name={name} />
-
-      <Card>
-        <H2>Schedule</H2>
-        {circle.members.map((_, i) => {
-          const r = i + 1
-          const done = (payments.data ?? []).filter((p) => p.round === r).length
+      {/* Members */}
+      <ListSection
+        title={`Members · round ${round}`}
+        footer={
+          payments.error
+            ? 'Could not read the chain right now. Tap Refresh later.'
+            : checkedAt
+              ? `Checked on chain at ${checkedAt.toLocaleTimeString()}`
+              : 'Paid status is read from Solana. Tap a paid member to see the transaction.'
+        }
+      >
+        {circle.members.map((m, i) => {
+          const p = paidBy.get(m)
+          const collector = m === info.recipient
           return (
-            <Row key={r}>
-              <Row style={{ justifyContent: 'flex-start', gap: space.sm, flex: 1 }}>
-                {mark(recipientForRound(circle, r))}
-                <Body
-                  style={
-                    r === round && info.stage === 'active' ? { color: colors.accent, fontWeight: '600' } : undefined
-                  }
-                >
-                  {r}. {name(recipientForRound(circle, r))}
-                </Body>
-              </Row>
-              <Muted>
-                {roundDueDate(circle, r).toDateString().slice(4)} · {done}/{circle.members.length - 1} paid
-              </Muted>
-            </Row>
+            <ListRow
+              key={m}
+              leading={<Avatar id={avatarOf(m)} size={32} />}
+              title={`${name(m)}${shared?.host === m ? ' · host' : ''}`}
+              subtitle={
+                p
+                  ? `${formatUsd(p.usdValue)} in ${p.token}`
+                  : `Collects in round ${i + 1} · ${shortDay(roundDueDate(circle, i + 1))}`
+              }
+              right={
+                collector ? (
+                  <Pill label="Collects" tint={colors.accent} />
+                ) : p ? (
+                  <Pill label="Paid" tint={colors.green} icon="check" />
+                ) : waiting || info.stage === 'not_started' ? undefined : (
+                  <Pill label="Unpaid" tint={colors.muted} />
+                )
+              }
+              onPress={p ? () => Linking.openURL(explorerTxUrl(p.signature, circle.network)) : undefined}
+              chevron={false}
+            />
           )
         })}
-      </Card>
+        <ListRow
+          icon="refresh"
+          title={refreshing ? 'Checking the chain…' : 'Refresh from chain'}
+          loading={refreshing}
+          onPress={refreshAll}
+          chevron={false}
+        />
+      </ListSection>
 
-      {iHost ? (
+      {/* Payout so far */}
+      {!waiting ? (
+        <Card>
+          <Row>
+            <H2>Payout so far</H2>
+            <Muted>{market.isFetching ? 'pricing…' : 'live'}</Muted>
+          </Row>
+          <Row style={{ justifyContent: 'flex-start', alignItems: 'baseline', gap: space.sm }}>
+            <H1>{formatUsd(summary.contributedUsd)}</H1>
+            <Muted>of {formatUsd(summary.targetUsd)}</Muted>
+          </Row>
+          <Muted>Credited in dollars at the moment each member paid.</Muted>
+          {summary.currentUsd !== null && summary.contributedUsd > 0 ? (
+            <Body>
+              Worth {formatUsd(summary.currentUsd)} now
+              {drift !== null && Math.abs(drift) >= 0.01 ? (
+                <Body style={{ color: drift >= 0 ? colors.green : colors.red }}>
+                  {' '}
+                  ({drift >= 0 ? '+' : ''}
+                  {formatUsd(drift)} since paid)
+                </Body>
+              ) : null}
+            </Body>
+          ) : null}
+          {summary.byToken.length ? (
+            <>
+              <Divider />
+              <Muted>By token</Muted>
+            </>
+          ) : null}
+          {summary.byToken.map((t) => (
+            <Row key={t.token}>
+              <Body>{formatTokenAmount(Number(formatUnits(t.amountRaw, t.decimals)), t.token)}</Body>
+              <Muted>
+                {formatUsd(t.usdAtPayment)} paid{t.usdNow !== null ? ` · ${formatUsd(t.usdNow)} now` : ''}
+              </Muted>
+            </Row>
+          ))}
+          {summary.byMember.length ? (
+            <>
+              <Divider />
+              <Muted>By member</Muted>
+            </>
+          ) : null}
+          {summary.byMember.map((m) => (
+            <View key={m.member} style={{ gap: 2 }}>
+              <Row>
+                <Body>{name(m.member)}</Body>
+                <Body style={{ fontVariant: ['tabular-nums'] }}>{formatUsd(m.usdAtPayment)}</Body>
+              </Row>
+              {m.payments.map((p) => {
+                const check = priceCheckOf(p)
+                return (
+                  <Muted key={p.signature}>
+                    {formatTokenAmount(Number(formatUnits(p.amountRaw, p.decimals)), p.token)} @ $
+                    {p.priceUsd.toLocaleString('en-US', { maximumFractionDigits: 6 })}
+                    {check.status === 'ok'
+                      ? ' · matches CoinGecko'
+                      : check.status === 'mismatch'
+                        ? ` · ${(check.deviation * 100).toFixed(1)}% off CoinGecko ($${check.refPrice.toLocaleString('en-US', { maximumFractionDigits: 6 })})`
+                        : ''}
+                  </Muted>
+                )
+              })}
+            </View>
+          ))}
+          {!summary.byMember.length ? <Muted>No contributions yet this round.</Muted> : null}
+        </Card>
+      ) : null}
+
+      {/* Schedule */}
+      <ListSection title="Payout schedule">
+        {circle.members.map((_, i) => {
+          const r = i + 1
+          const who = recipientForRound(circle, r)
+          const done = (payments.data ?? []).filter((p) => p.round === r).length
+          const now = r === round && info.stage === 'active'
+          return (
+            <ListRow
+              key={r}
+              leading={<Avatar id={avatarOf(who)} size={28} />}
+              title={`${r}. ${name(who)}`}
+              subtitle={`${shortDay(roundDueDate(circle, r))} · ${done}/${circle.members.length - 1} paid`}
+              right={now ? <Pill label="Now" tint={colors.accent} /> : undefined}
+            />
+          )
+        })}
+      </ListSection>
+
+      {/* Prediction rounds use the mainnet escrow */}
+      {test ? (
+        <ListSection title="Prediction rounds">
+          <ListRow
+            icon="info"
+            title="Available on Main network"
+            subtitle="Prediction rounds stake real USDC through the mainnet escrow."
+            tint={colors.muted}
+          />
+        </ListSection>
+      ) : (
+        <PredictionRounds circleId={circle.id} me={me} name={name} />
+      )}
+
+      {/* Activity */}
+      {shared?.activity.length ? (
+        <ListSection title="Activity">
+          {[...shared.activity]
+            .reverse()
+            .slice(0, 8)
+            .map((a, i) => (
+              <ListRow
+                key={`${a.t}-${i}`}
+                leading={<Avatar id={avatarOf(a.who)} size={28} />}
+                title={activityLine(a, name)}
+                value={new Date(a.t).toDateString().slice(4, 10)}
+              />
+            ))}
+        </ListSection>
+      ) : null}
+
+      {/* Invite */}
+      <ListSection title="Invite">
+        <View style={{ alignItems: 'center', gap: space.md, padding: space.lg }}>
+          <Muted style={{ textAlign: 'center' }}>
+            Friends scan this in Orbit and tap Join. Everyone in the Circle sees them join.
+          </Muted>
+          <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12 }}>
+            <QRCode value={inviteUrl} size={200} ecl="M" />
+          </View>
+        </View>
+        <ListRow
+          icon="share"
+          title="Share invite link"
+          onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${shareUrl}` })}
+          chevron={false}
+        />
+        <ListRow
+          icon="copy"
+          title="Copy invite link"
+          onPress={async () => {
+            await Clipboard.setStringAsync(shareUrl)
+            Alert.alert('Copied', 'Invite link copied')
+          }}
+          chevron={false}
+        />
+        {iHost ? (
+          <ListRow
+            icon="plus"
+            title="Add a member by address"
+            onPress={() => setShowAdd((v) => !v)}
+            chevron={!showAdd}
+          />
+        ) : null}
+      </ListSection>
+
+      {iHost && showAdd ? (
         <Card>
           <H2>Add a member</H2>
           <Muted>They get a notification in Orbit and the Circle shows on their phone.</Muted>
@@ -351,67 +510,11 @@ export default function CircleScreen() {
         </Card>
       ) : null}
 
-      {shared?.activity.length ? (
-        <Card>
-          <H2>Activity</H2>
-          {[...shared.activity]
-            .reverse()
-            .slice(0, 8)
-            .map((a, i) => (
-              <Row key={`${a.t}-${i}`} style={{ justifyContent: 'flex-start', gap: space.sm }}>
-                {mark(a.who)}
-                <Body style={{ flex: 1 }}>{activityLine(a, name)}</Body>
-                <Muted>{new Date(a.t).toDateString().slice(4, 10)}</Muted>
-              </Row>
-            ))}
-        </Card>
-      ) : null}
+      {/* Danger zone */}
+      <ListSection footer="Removes the Circle from this phone only. Payments on chain are unaffected.">
+        <ListRow icon="trash" title="Remove from this phone" destructive onPress={confirmRemove} chevron={false} />
+      </ListSection>
 
-      <Card style={{ alignItems: 'center' }}>
-        <H2>Invite members</H2>
-        <Muted>
-          Friends scan this in Orbit and tap Join. Everyone in the Circle sees them join and gets a notification.
-        </Muted>
-        <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12, marginVertical: space.sm }}>
-          <QRCode value={inviteUrl} size={220} ecl="M" />
-        </View>
-        <Row style={{ gap: space.sm }}>
-          <Button
-            title="Share link"
-            icon="share"
-            variant="secondary"
-            onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${shareUrl}` })}
-          />
-          <Button
-            title="Copy"
-            icon="copy"
-            variant="secondary"
-            onPress={async () => {
-              await Clipboard.setStringAsync(shareUrl)
-              Alert.alert('Copied', 'Invite link copied')
-            }}
-          />
-        </Row>
-      </Card>
-
-      <Button
-        title="Remove from this phone"
-        variant="danger"
-        onPress={() =>
-          Alert.alert('Remove Circle?', 'This only removes it from this phone. Payments on chain are unaffected.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Remove',
-              style: 'destructive',
-              onPress: async () => {
-                await removeCircle(circle.id)
-                refresh()
-                router.back()
-              },
-            },
-          ])
-        }
-      />
       <Attribution />
     </Screen>
   )

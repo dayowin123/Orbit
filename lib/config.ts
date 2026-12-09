@@ -5,12 +5,22 @@
 
 import { PAY_TOKENS, WRAPPED_SOL_MINT } from './tokens'
 
-/** Orbit runs on Solana mainnet only. The type is kept so pure helpers stay explicit about the cluster. */
-export type NetworkId = 'mainnet'
-export const NETWORK: NetworkId = 'mainnet'
+import { DEFAULT_NETWORK, getActiveNetwork, isNetworkId, NetworkId } from './network'
 
-/** Mobile Wallet Adapter chain id. */
+/** Solana cluster: Main (mainnet, default) or Test (devnet). The same APK serves both. */
+export {
+  DEFAULT_NETWORK,
+  getActiveNetwork,
+  isNetworkId,
+  NETWORK_IDS,
+  networkLabel,
+  setActiveNetwork,
+  type NetworkId,
+} from './network'
+
+/** Mobile Wallet Adapter chain id (mainnet). Use chainFor(network) for the active one. */
 export const SOLANA_CHAIN = 'solana:mainnet' as const
+export const SOLANA_DEVNET_CHAIN = 'solana:devnet' as const
 
 /**
  * Mainnet RPC for reads (balances, blockhash, signatures). The wallet itself broadcasts the
@@ -20,8 +30,29 @@ export const SOLANA_CHAIN = 'solana:mainnet' as const
  */
 export const RPC_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 export const RPC_FALLBACK_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_FALLBACK_URL || 'https://solana-rpc.publicnode.com'
+/** Devnet (Test network): Solana Labs' public endpoint. Supports requestAirdrop (rate limited). */
+export const DEVNET_RPC_URL = 'https://api.devnet.solana.com'
+/** Web faucet for when the in-app airdrop is rate limited. */
+export const DEVNET_FAUCET_URL = 'https://faucet.solana.com'
 
-export const explorerTxUrl = (signature: string) => `https://explorer.solana.com/tx/${signature}`
+export interface NetworkConfig {
+  id: NetworkId
+  /** Short label shown in the app ("Main" / "Test"). */
+  label: string
+  chain: typeof SOLANA_CHAIN | typeof SOLANA_DEVNET_CHAIN
+  /** Primary RPC first, then fallbacks. */
+  rpcUrls: string[]
+}
+
+export const NETWORKS: Record<NetworkId, NetworkConfig> = {
+  mainnet: { id: 'mainnet', label: 'Main', chain: SOLANA_CHAIN, rpcUrls: [RPC_URL, RPC_FALLBACK_URL] },
+  devnet: { id: 'devnet', label: 'Test', chain: SOLANA_DEVNET_CHAIN, rpcUrls: [DEVNET_RPC_URL] },
+}
+
+export const networkConfig = (n: NetworkId): NetworkConfig => NETWORKS[isNetworkId(n) ? n : DEFAULT_NETWORK]
+
+export const explorerTxUrl = (signature: string, network: NetworkId = getActiveNetwork()) =>
+  `https://explorer.solana.com/tx/${signature}${network === 'devnet' ? '?cluster=devnet' : ''}`
 
 /** Seeker (SKR) token. CoinGecko id "seeker". */
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'

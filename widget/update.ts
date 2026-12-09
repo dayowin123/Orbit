@@ -5,7 +5,7 @@ import { loadPortfolio } from '@/services/portfolio'
 import { checkGenesis, fetchCirclePayments } from '@/services/solana'
 import {
   loadCircles,
-  loadSettings,
+  loadSettingsHeadless,
   loadSnapshot,
   loadWalletAddress,
   saveSnapshot,
@@ -14,10 +14,10 @@ import {
 import { CoinGeckoClient } from '@/services/coingecko'
 import { currentRound, nextCircleEvent, potUsd } from '@/lib/circle/rounds'
 import { potSummary } from '@/lib/circle/ledger'
-import { Circle } from '@/lib/circle/types'
+import { Circle, circlesOn } from '@/lib/circle/types'
 import { changeLabel, formatUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
-import { SKR_COINGECKO_ID } from '@/lib/config'
 import { coingeckoIdsFor } from '@/lib/tokens'
+import { widgetCoinOf } from '@/lib/settings'
 import { downsample } from '@/lib/widget-svg'
 
 export const WIDGET_NAME = 'OrbitWidget'
@@ -59,12 +59,16 @@ export async function circleTile(circle: Circle, prices: SimplePrice) {
 
 /** Gathers fresh values into a snapshot. Every step is best-effort; old values are kept on failure. */
 export async function buildSnapshot(): Promise<WidgetSnapshot> {
-  const [settings, address, circles, prev] = await Promise.all([
-    loadSettings(),
+  const [settings, address, allCircles, prev] = await Promise.all([
+    loadSettingsHeadless(),
     loadWalletAddress(),
     loadCircles(),
     loadSnapshot(),
   ])
+  const network = settings.network
+  // Only the Circles of the network Orbit is on (Main or Test).
+  const circles = circlesOn(allCircles, network)
+  const coin = widgetCoinOf(settings.widgetCoin)
   const snap: WidgetSnapshot = prev ?? {
     updatedAt: 0,
     walletValue: null,
@@ -74,16 +78,39 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
     potValue: null,
     genesis: false,
   }
+  // A different coin (or the old SKR-only snapshot): never show the previous coin's numbers.
+  if ((snap.coinId ?? 'seeker') !== coin.id) {
+    snap.skrPrice = null
+    snap.skrChange = null
+    snap.skrChart = null
+  }
+  // Switched network: the old balance and Circle belong to the other one.
+  if ((snap.network ?? 'mainnet') !== network) {
+    snap.walletValue = null
+    snap.walletChange = null
+    snap.walletUp = null
+    snap.nextEvent = null
+    snap.potValue = null
+    snap.circleName = null
+    snap.circleLine = null
+    snap.circleProgress = null
+  }
+  snap.coinId = coin.id
+  snap.coinSymbol = coin.symbol
+  snap.coinName = coin.name
+  snap.showBalance = settings.widgetShowBalance
+  snap.showCircle = settings.widgetShowCircle
+  snap.network = network
   const cg = new CoinGeckoClient(settings.proxyUrl)
   let prices: SimplePrice = {}
   try {
-    prices = await cg.simplePrice([SKR_COINGECKO_ID, ...coingeckoIdsFor('mainnet')])
-    const p = usdPrice(prices, SKR_COINGECKO_ID)
+    prices = await cg.simplePrice([...new Set([coin.id, ...coingeckoIdsFor(network)])])
+    const p = usdPrice(prices, coin.id)
     if (p !== null) snap.skrPrice = formatUsd(p)
-    snap.skrChange = usd24hChange(prices, SKR_COINGECKO_ID)
+    snap.skrChange = usd24hChange(prices, coin.id)
   } catch {}
   try {
-    const chart = await cg.marketChart(SKR_COINGECKO_ID, 7)
+    const chart = await cg.marketChart(coin.id, 7)
     const pts = downsample(
       chart.prices.map((p) => p[1]),
       48,
@@ -92,7 +119,7 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
   } catch {}
   if (address) {
     try {
-      const pf = await loadPortfolio(address, settings.proxyUrl)
+      const pf = await loadPortfolio(address, settings.proxyUrl, network)
       snap.walletValue = formatUsd(pf.totalUsd)
       snap.walletChange = pf.totalUsd > 0 ? changeLabel(pf.change24hUsd, pf.change24hPct) : null
       snap.walletUp = pf.change24hUsd >= 0
@@ -129,11 +156,13 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
   return snap
 }
 
+/** Rebuilds the snapshot and redraws every placed Orbit widget at its own size. */
 export async function refreshWidget() {
   const snap = await buildSnapshot()
   await requestWidgetUpdate({
     widgetName: WIDGET_NAME,
-    renderWidget: () => React.createElement(OrbitWidget, { snapshot: snap }),
+    renderWidget: (info) =>
+      React.createElement(OrbitWidget, { snapshot: snap, width: info.width, height: info.height }),
   }).catch(() => {})
   return snap
 }

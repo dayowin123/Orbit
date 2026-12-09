@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Linking, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
 import { OrbitLogo } from '@/components/orbit-logo'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
-import { Attribution, Chip, H1, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
+import { Attribution, H2, IconButton, Muted, NetworkPill, Row, styles, Text, TextInput } from '@/components/ui'
+import { Icon } from '@/components/icon'
 import { colors, radius, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import {
@@ -32,15 +33,14 @@ import { COINGECKO_ATTRIBUTION, SKR_COINGECKO_ID } from '@/lib/config'
 import { usdPrice } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
 
-const greeting = (name: string) =>
-  `Hi${name.trim() ? ` ${name.trim()}` : ''}, I'm Orbit. Ask me about any coin, your wallet, your Circles and who has paid, or your prediction rounds. I can also start a payment; you always confirm in your wallet.`
+const INTRO =
+  'Ask about any coin, your wallet, your Circles and who has paid, or your prediction rounds. I can also start a payment; you always confirm it in your wallet.'
 
 const SUGGESTIONS = [
   'How much is my wallet worth?',
   "What's trending on CoinGecko?",
   'How did SOL do this week?',
   'When is my next Circle payout?',
-  'Pay my circle in USDC',
 ]
 
 export default function VoiceScreen() {
@@ -164,6 +164,7 @@ export default function VoiceScreen() {
           avatarId: settings.avatarId,
         },
         genesis: genesis.data ? genesis.data.length > 0 : null,
+        network: settings.network,
         walletUsd: portfolio.data?.totalUsd ?? null,
         walletChange24hUsd: portfolio.data?.change24hUsd ?? null,
         holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
@@ -253,108 +254,111 @@ export default function VoiceScreen() {
     if (keyboard) setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50)
   }, [keyboard])
 
+  const empty = !started && !chat.length
+
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <View style={{ flex: 1 }}>
-        <View style={[styles.body, { flex: 1, paddingBottom: space.sm + keyboard }]}>
-          <Row>
+      <View style={{ flex: 1, paddingBottom: keyboard }}>
+        {/* Header */}
+        <View style={ask.header}>
+          <OrbitLogo size={36} />
+          <View style={{ flex: 1, gap: 1 }}>
             <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
-              <OrbitLogo size={34} />
-              <H1>Ask Orbit</H1>
+              <H2>Ask Orbit</H2>
+              <NetworkPill />
             </Row>
-            {chat.length ? (
-              <Text
-                accessibilityRole="button"
-                onPress={onClear}
-                style={{ color: colors.muted, fontSize: 13, padding: 6 }}
-              >
-                Clear
-              </Text>
-            ) : null}
-          </Row>
-          <ScrollView
-            ref={scroll}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ gap: space.sm, paddingVertical: space.sm }}
-          >
-            {[{ role: 'assistant', content: greeting(settings.name) } as ChatMessage, ...chat].map((m, i) => (
-              <View
-                key={i}
-                style={{
-                  alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-                  maxWidth: '92%',
-                  flexDirection: 'row',
-                  alignItems: 'flex-end',
-                  gap: 6,
-                }}
-              >
-                {m.role === 'assistant' ? <OrbitLogo size={26} /> : null}
-                <View style={{ flexShrink: 1, gap: 2 }}>
-                  <View
-                    style={{
-                      backgroundColor: m.role === 'user' ? colors.accent : colors.card,
-                      borderWidth: m.role === 'user' ? 0 : 0.5,
-                      borderColor: colors.border,
-                      paddingVertical: 10,
-                      paddingHorizontal: 14,
-                      borderRadius: radius.lg,
-                      borderBottomRightRadius: m.role === 'user' ? 4 : radius.lg,
-                      borderBottomLeftRadius: m.role === 'user' ? radius.lg : 4,
-                    }}
+            <Muted style={{ fontSize: 12 }} numberOfLines={1}>
+              {busy ? 'Thinking…' : listening ? 'Listening…' : 'Coins, your wallet and your Circles'}
+            </Muted>
+          </View>
+          {chat.length ? <IconButton name="trash" label="Clear conversation" onPress={onClear} /> : null}
+        </View>
+
+        {/* Conversation */}
+        <ScrollView
+          ref={scroll}
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.md },
+            empty && { flexGrow: 1, justifyContent: 'center' },
+          ]}
+        >
+          {empty ? (
+            <View style={{ alignItems: 'center', gap: space.md, paddingHorizontal: space.sm }}>
+              <OrbitLogo size={56} />
+              <H2 style={{ textAlign: 'center' }}>
+                {settings.name.trim() ? `Hi ${settings.name.trim()}, what can I do?` : 'What can I do for you?'}
+              </H2>
+              <Muted style={{ textAlign: 'center' }}>{INTRO}</Muted>
+              <View style={ask.suggestions}>
+                {SUGGESTIONS.map((q) => (
+                  <Pressable
+                    key={q}
+                    accessibilityRole="button"
+                    onPress={() => handle(q)}
+                    style={({ pressed }) => [ask.suggestion, pressed && { backgroundColor: colors.cardAlt }]}
                   >
-                    <Text
-                      style={{ color: m.role === 'user' ? colors.onAccent : colors.text, fontSize: 15, lineHeight: 21 }}
-                    >
-                      {m.content}
-                    </Text>
-                  </View>
-                  {m.coingecko ? (
-                    <Text
-                      accessibilityRole="link"
-                      style={[styles.attribution, { fontSize: 11 }]}
-                      onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
-                    >
-                      {COINGECKO_ATTRIBUTION.text}
-                    </Text>
-                  ) : null}
-                  {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
-                </View>
+                    <Text style={{ fontSize: 14, color: colors.text, flex: 1 }}>{q}</Text>
+                    <Icon name="chevronRight" size={16} color={colors.faint} />
+                  </Pressable>
+                ))}
               </View>
-            ))}
-            {partial ? <Muted>{partial}…</Muted> : null}
-            {busy ? (
-              <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
-                <OrbitLogo size={26} />
-                <Muted>Thinking…</Muted>
-              </Row>
-            ) : null}
-          </ScrollView>
-          {!started ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ flexGrow: 0, flexShrink: 0 }}
-              contentContainerStyle={{ gap: space.sm, alignItems: 'center', paddingVertical: 4 }}
-            >
-              {SUGGESTIONS.map((s) => (
-                <Chip key={s} label={s} onPress={() => handle(s)} />
-              ))}
-            </ScrollView>
+            </View>
+          ) : (
+            chat.map((m, i) =>
+              m.role === 'user' ? (
+                <View key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+                  <View style={[ask.bubble, ask.userBubble]}>
+                    <Text style={{ color: colors.onAccent, fontSize: 15, lineHeight: 21 }}>{m.content}</Text>
+                  </View>
+                </View>
+              ) : (
+                <View key={i} style={ask.assistantRow}>
+                  <OrbitLogo size={28} />
+                  <View style={{ flexShrink: 1, gap: 4 }}>
+                    <View style={[ask.bubble, ask.assistantBubble]}>
+                      <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{m.content}</Text>
+                    </View>
+                    {m.coingecko || m.offline ? (
+                      <Row style={{ justifyContent: 'flex-start', gap: space.sm, paddingLeft: 4 }}>
+                        {m.coingecko ? (
+                          <Text
+                            accessibilityRole="link"
+                            style={[styles.attribution, { fontSize: 11 }]}
+                            onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
+                          >
+                            {COINGECKO_ATTRIBUTION.text}
+                          </Text>
+                        ) : null}
+                        {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
+                      </Row>
+                    ) : null}
+                  </View>
+                </View>
+              ),
+            )
+          )}
+          {partial ? (
+            <View style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+              <View style={[ask.bubble, { backgroundColor: colors.accentSoft }]}>
+                <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 21 }}>{partial}…</Text>
+              </View>
+            </View>
           ) : null}
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: space.sm,
-              backgroundColor: colors.card,
-              borderRadius: radius.pill,
-              borderWidth: 0.5,
-              borderColor: listening ? colors.accent : colors.border,
-              paddingLeft: space.lg,
-              paddingRight: 6,
-              paddingVertical: 6,
-            }}
-          >
+          {busy ? (
+            <View style={ask.assistantRow}>
+              <OrbitLogo size={28} />
+              <View style={[ask.bubble, ask.assistantBubble, { paddingVertical: 12 }]}>
+                <ActivityIndicator size="small" color={colors.muted} />
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+
+        {/* Input bar, pinned above the keyboard (the tab bar hides while typing) */}
+        <View style={ask.inputBar}>
+          <View style={[ask.inputWrap, listening && { borderColor: colors.accent }]}>
             <TextInput
               value={typed}
               onChangeText={setTyped}
@@ -362,7 +366,7 @@ export default function VoiceScreen() {
               onSubmitEditing={send}
               returnKeyType="send"
               accessibilityLabel="Message"
-              style={{ flex: 1, color: colors.text, fontSize: 15, paddingVertical: 8 }}
+              style={{ flex: 1, color: colors.text, fontSize: 15, paddingVertical: 10 }}
             />
             <IconButton
               name={listening ? 'stop' : 'mic'}
@@ -378,9 +382,69 @@ export default function VoiceScreen() {
               onPress={send}
             />
           </View>
-          <Attribution />
+          {!keyboard ? <Attribution /> : null}
         </View>
       </View>
     </SafeAreaView>
   )
 }
+
+const ask = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    paddingBottom: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  suggestions: { alignSelf: 'stretch', gap: space.sm, marginTop: space.sm },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  assistantRow: {
+    alignSelf: 'flex-start',
+    maxWidth: '90%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.sm,
+  },
+  bubble: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.lg },
+  userBubble: { backgroundColor: colors.accent, borderBottomRightRadius: 4 },
+  assistantBubble: {
+    backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderBottomLeftRadius: 4,
+  },
+  inputBar: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    backgroundColor: colors.card,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingLeft: space.lg,
+    paddingRight: 6,
+    paddingVertical: 4,
+  },
+})

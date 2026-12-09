@@ -1,13 +1,15 @@
 /**
  * Token registry: which cryptocurrencies a member can pay a Circle share with
- * on Solana mainnet, and which assets are shown as prices only.
+ * on Solana mainnet (and on devnet, the Test network: SOL and USDC only), and
+ * which assets are shown as prices only. Devnet tokens are priced with the same
+ * CoinGecko ids as their mainnet counterparts.
  *
  * Every mainnet mint and CoinGecko id below was checked against CoinGecko
  * (`GET /api/v3/coins/{id}` → `detail_platforms.solana`) and the decimals and
  * owning program against Solana mainnet RPC (`getAccountInfo`, jsonParsed) on
  * 6 Dec 2026. Sources are listed in docs/TOKENS.md.
  */
-import type { NetworkId } from './config'
+import { getActiveNetwork, type NetworkId } from './network'
 
 export type PayTokenSymbol = 'USDC' | 'USDT' | 'SOL' | 'cbBTC' | 'whETH'
 
@@ -32,6 +34,8 @@ export interface PayToken {
 
 export const NATIVE_SOL_DECIMALS = 9
 export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
+/** Circle's USDC on Solana devnet (6 decimals). Only SOL and USDC are payable on the Test network. */
+export const DEVNET_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
 
 export const PAY_TOKENS: readonly PayToken[] = [
   {
@@ -43,6 +47,8 @@ export const PAY_TOKENS: readonly PayToken[] = [
     program: 'spl-token',
     networks: {
       mainnet: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6 },
+      // Circle's devnet USDC (free from faucet.circle.com). Test network only, no real value.
+      devnet: { mint: DEVNET_USDC_MINT, decimals: 6 },
     },
   },
   {
@@ -63,6 +69,7 @@ export const PAY_TOKENS: readonly PayToken[] = [
     program: 'native',
     networks: {
       mainnet: { mint: null, decimals: NATIVE_SOL_DECIMALS },
+      devnet: { mint: null, decimals: NATIVE_SOL_DECIMALS },
     },
   },
   {
@@ -138,12 +145,12 @@ export function isPayTokenSymbol(v: unknown): v is PayTokenSymbol {
   return typeof v === 'string' && PAY_TOKENS.some((t) => t.symbol === v)
 }
 
-/** Tokens a member can pay with, in display order (stablecoins first). */
-export function tokensFor(network: NetworkId = 'mainnet'): PayToken[] {
+/** Tokens a member can pay with on a network (default: the one Orbit is on), in display order (stablecoins first). */
+export function tokensFor(network: NetworkId = getActiveNetwork()): PayToken[] {
   return PAY_TOKENS.filter((t) => !!t.networks[network])
 }
 
-export function isPayable(symbol: string, network: NetworkId = 'mainnet'): boolean {
+export function isPayable(symbol: string, network: NetworkId = getActiveNetwork()): boolean {
   return tokensFor(network).some((t) => t.symbol === symbol)
 }
 
@@ -152,7 +159,7 @@ export function getPayToken(symbol: string): PayToken | undefined {
 }
 
 /** The token and its deployment on a network. Throws if the token is not payable there. */
-export function deploymentOf(symbol: string, network: NetworkId = 'mainnet'): PayToken & TokenDeployment {
+export function deploymentOf(symbol: string, network: NetworkId = getActiveNetwork()): PayToken & TokenDeployment {
   const t = getPayToken(symbol)
   const d = t?.networks[network]
   if (!t || !d) throw new Error(`${symbol} is not available on ${network}`)
@@ -160,12 +167,12 @@ export function deploymentOf(symbol: string, network: NetworkId = 'mainnet'): Pa
 }
 
 /** Reverse lookup: which registry token is this mint on this network ('SOL' for native). */
-export function tokenByMint(mint: string | null, network: NetworkId = 'mainnet'): PayToken | undefined {
+export function tokenByMint(mint: string | null, network: NetworkId = getActiveNetwork()): PayToken | undefined {
   return tokensFor(network).find((t) => t.networks[network]!.mint === mint)
 }
 
 /** Case-insensitive symbol lookup with friendly aliases ("btc" → cbBTC, "eth" → whETH). */
-export function resolvePayToken(input: string, network: NetworkId = 'mainnet'): PayToken | undefined {
+export function resolvePayToken(input: string, network: NetworkId = getActiveNetwork()): PayToken | undefined {
   const q = input.trim().toLowerCase()
   const alias: Record<string, PayTokenSymbol> = {
     usdc: 'USDC',
@@ -187,6 +194,6 @@ export function resolvePayToken(input: string, network: NetworkId = 'mainnet'): 
 }
 
 /** CoinGecko ids needed to price every payable token (one /simple/price call). */
-export function coingeckoIdsFor(network: NetworkId = 'mainnet'): string[] {
+export function coingeckoIdsFor(network: NetworkId = getActiveNetwork()): string[] {
   return [...new Set(tokensFor(network).map((t) => t.coingeckoId))]
 }

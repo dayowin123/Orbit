@@ -5,7 +5,7 @@
  *  - members see each other's names and avatars instead of bare addresses.
  * Payments stay on chain; this only shares who is in the Circle.
  */
-import { Circle } from './types'
+import { Circle, circleNetwork } from './types'
 
 export interface MemberProfile {
   name: string
@@ -80,7 +80,8 @@ export function parseSynced(raw: unknown): SyncedCircle | null {
         }))
     : []
   return {
-    circle: { ...(r.circle as Circle), network: 'mainnet' },
+    // The server stores every Circle as mainnet; the id says whether it is a Test Circle.
+    circle: { ...(r.circle as Circle), network: circleNetwork(r.circle as Circle) },
     host: typeof r.host === 'string' ? r.host : (r.circle as Circle).members[0],
     version: Number(r.version) || 0,
     updatedAt: Number(r.updatedAt) || 0,

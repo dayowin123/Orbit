@@ -4,13 +4,16 @@ import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Linking, Switch, View } from 'react-native'
-import { Attribution, Button, Field, H1, ListRow, ListSection, Muted, Row, Screen } from '@/components/ui'
+import { Attribution, Button, Field, ListRow, ListSection, Muted, Row, Screen, ScreenHeader } from '@/components/ui'
+import { Icon } from '@/components/icon'
 import { Avatar } from '@/components/avatar'
 import { ConnectCard } from '@/components/connect-card'
 import { colors, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import { tokensFor } from '@/lib/tokens'
-import { DEFAULT_PROXY_URL } from '@/lib/config'
+import { DEFAULT_PROXY_URL, networkLabel, NetworkId } from '@/lib/config'
+import { Settings, WIDGET_COINS, widgetCoinOf } from '@/lib/settings'
+import { queryClient } from '@/components/app-providers'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
 import { checkNewPayments } from '@/services/background'
@@ -48,6 +51,7 @@ function SettingsBody() {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [testing, setTesting] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [showCoins, setShowCoins] = useState(false)
   const address = account?.publicKey.toBase58() ?? null
   const version = Constants.expoConfig?.version ?? '1.0.0'
   const customProxy = settings.proxyUrl.replace(/\/+$/, '') !== DEFAULT_PROXY_URL.replace(/\/+$/, '')
@@ -89,6 +93,36 @@ function SettingsBody() {
       ],
     )
 
+  /** Saves a widget setting, then redraws the widget from the saved values. */
+  const setWidget = async (patch: Partial<Settings>) => {
+    await update(patch)
+    refreshWidget().catch(() => {})
+  }
+
+  const switchNetwork = () => {
+    const toTest = settings.network !== 'devnet'
+    const next: NetworkId = toTest ? 'devnet' : 'mainnet'
+    Alert.alert(
+      toTest ? 'Switch to the Test network?' : 'Switch to the Main network?',
+      toTest
+        ? 'Test uses Solana devnet and free test SOL. Turn on Testnet Mode in Phantom (Settings > Developer Settings) and pick Solana Devnet. Nothing on Test has real value. Circles you make on Test stay on Test; prediction rounds are Main only.'
+        : 'Main is Solana mainnet: real money. Turn Testnet Mode off in Phantom before you connect or pay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: toTest ? 'Use Test' : 'Use Main',
+          onPress: async () => {
+            await update({ network: next })
+            // Balances, payments and prediction data of the other network must not linger.
+            for (const key of ['portfolio', 'payments', 'pred-rounds', 'genesis', 'quote'])
+              queryClient.removeQueries({ queryKey: [key] })
+            refreshWidget().catch(() => {})
+          },
+        },
+      ],
+    )
+  }
+
   const checkPayments = async () => {
     setChecking(true)
     const n = await checkNewPayments().catch(() => 0)
@@ -98,7 +132,7 @@ function SettingsBody() {
 
   return (
     <Screen>
-      <H1>Settings</H1>
+      <ScreenHeader title="Settings" />
 
       <ListSection>
         <ListRow
@@ -111,7 +145,9 @@ function SettingsBody() {
 
       <ListSection
         title="Wallet"
-        footer={`Solana mainnet. Circles can be paid in ${tokensFor()
+        footer={`Solana ${settings.network === 'devnet' ? 'devnet (Test network, no real value)' : 'mainnet'}. Circles can be paid in ${tokensFor(
+          settings.network,
+        )
           .map((t) => t.symbol)
           .join(', ')}.`}
       >
@@ -183,7 +219,7 @@ function SettingsBody() {
 
       <ListSection
         title="Home screen"
-        footer="Shows the SKR price with its 7-day chart, your balance and Circle progress."
+        footer="Resize the widget from 2x1 to 4x3. Small shows the price, medium adds the 7-day chart, large adds the tiles below."
       >
         <ListRow
           icon="grid"
@@ -195,6 +231,39 @@ function SettingsBody() {
           }
         />
         <ListRow
+          icon="discover"
+          title="Coin"
+          value={widgetCoinOf(settings.widgetCoin).symbol}
+          onPress={() => setShowCoins((v) => !v)}
+          chevron
+        />
+        {showCoins
+          ? WIDGET_COINS.map((c) => (
+              <ListRow
+                key={c.id}
+                title={`${c.symbol} · ${c.name}`}
+                right={c.id === settings.widgetCoin ? <Icon name="check" size={18} color={colors.accent} /> : undefined}
+                onPress={() => {
+                  setShowCoins(false)
+                  setWidget({ widgetCoin: c.id })
+                }}
+                chevron={false}
+              />
+            ))
+          : null}
+        <ListRow
+          icon="wallet"
+          title="Show balance"
+          subtitle="Large widget"
+          right={<Toggle value={settings.widgetShowBalance} onChange={(v) => setWidget({ widgetShowBalance: v })} />}
+        />
+        <ListRow
+          icon="circles"
+          title="Show Circle"
+          subtitle="Large widget"
+          right={<Toggle value={settings.widgetShowCircle} onChange={(v) => setWidget({ widgetShowCircle: v })} />}
+        />
+        <ListRow
           icon="refresh"
           title="Refresh widget"
           onPress={() => refreshWidget().then(() => Alert.alert('Widget updated'))}
@@ -202,7 +271,22 @@ function SettingsBody() {
         />
       </ListSection>
 
-      <ListSection title="Advanced">
+      <ListSection
+        title="Advanced"
+        footer={
+          settings.network === 'devnet'
+            ? 'Test network: Solana devnet with free test SOL. Nothing here has real value.'
+            : undefined
+        }
+      >
+        <ListRow
+          icon="globe"
+          title="Network"
+          subtitle={settings.network === 'devnet' ? 'Solana devnet, free test SOL' : 'Solana mainnet, real money'}
+          value={networkLabel(settings.network)}
+          tint={settings.network === 'devnet' ? colors.amber : colors.accent}
+          onPress={switchNetwork}
+        />
         <ListRow
           icon="server"
           title="Price data source"

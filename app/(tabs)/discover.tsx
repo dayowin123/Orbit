@@ -10,7 +10,7 @@ import {
   Change,
   Divider,
   Field,
-  H1,
+  ScreenHeader,
   Muted,
   Num,
   Row,
@@ -102,7 +102,7 @@ export default function DiscoverScreen() {
           />
         }
       >
-        <H1>Discover</H1>
+        <ScreenHeader title="Discover" />
         <Field
           value={query}
           onChangeText={setQuery}

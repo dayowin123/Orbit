@@ -47,11 +47,14 @@ describe('token registry', () => {
     expect(new Set(mints).size).toBe(mints.length)
   })
 
-  it('is mainnet-only: USDC, USDT, SOL, cbBTC, whETH and no devnet deployments', () => {
+  it('mainnet pays in USDC, USDT, SOL, cbBTC, whETH; devnet (Test) only in SOL and USDC', () => {
     expect(tokensFor().map((t) => t.symbol)).toEqual(['USDC', 'USDT', 'SOL', 'cbBTC', 'whETH'])
     expect(isPayable('USDT')).toBe(true)
     expect(isPayable('cbBTC', 'mainnet')).toBe(true)
-    for (const t of PAY_TOKENS) expect(Object.keys(t.networks)).toEqual(['mainnet'])
+    for (const t of PAY_TOKENS)
+      expect(Object.keys(t.networks).sort()).toEqual(
+        t.symbol === 'USDC' || t.symbol === 'SOL' ? ['devnet', 'mainnet'] : ['mainnet'],
+      )
     expect(() => deploymentOf('DOGE')).toThrow('not available on mainnet')
     expect(coingeckoIdsFor()).toEqual(['usd-coin', 'tether', 'solana', 'coinbase-wrapped-btc', 'ethereum-wormhole'])
   })
@@ -74,8 +77,9 @@ describe('token registry', () => {
     expect(resolvePayToken('ltc', 'mainnet')).toBeUndefined()
     expect(tokenByMint(null)?.symbol).toBe('SOL')
     expect(tokenByMint('cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij', 'mainnet')?.symbol).toBe('cbBTC')
-    // the old devnet USDC mint is no longer recognised
+    // the devnet USDC mint is only recognised on devnet
     expect(tokenByMint('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU')).toBeUndefined()
+    expect(tokenByMint('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', 'devnet')?.symbol).toBe('USDC')
   })
 
   it('feeds the wallet price map', () => {
@@ -84,7 +88,8 @@ describe('token registry', () => {
       symbol: 'cbBTC',
     })
     expect(KNOWN_MINT_IDS['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'].id).toBe('usd-coin')
-    expect(KNOWN_MINT_IDS['4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU']).toBeUndefined()
+    // devnet USDC (Test network) is priced as USDC
+    expect(KNOWN_MINT_IDS['4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'].id).toBe('usd-coin')
     expect(KNOWN_MINT_IDS[SKR_MINT].id).toBe('seeker')
   })
 })

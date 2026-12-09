@@ -64,6 +64,18 @@ const ICONS = {
     ['polyline', '21 16 17 20 13 16'],
   ],
   chevronRight: [['polyline', '9 18 15 12 9 6']],
+  globe: [
+    ['circle', 12, 12, 10],
+    ['line', 2, 12, 22, 12],
+    ['path', 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'],
+  ],
+  droplet: [['path', 'M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z']],
+  calendar: [
+    ['rect', 3, 4, 18, 18, 2],
+    ['line', 16, 2, 16, 6],
+    ['line', 8, 2, 8, 6],
+    ['line', 3, 10, 21, 10],
+  ],
   chevronUp: [['polyline', '18 15 12 9 6 15']],
   chevronDown: [['polyline', '6 9 12 15 18 9']],
   copy: [

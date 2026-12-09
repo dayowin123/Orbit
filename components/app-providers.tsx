@@ -12,9 +12,9 @@ import {
 import { SettingsProvider, useSettings } from '@/components/settings-provider'
 import { resolveAvatar } from '@/lib/avatars'
 import { syncCircles } from '@/services/circle-sync'
-import { RPC_URL, SOLANA_CHAIN } from '@/lib/config'
+import { networkConfig, NetworkId } from '@/lib/config'
 import { LEGACY_WALLET_KEYS } from '@/lib/settings'
-import { CONNECTION_CONFIG } from '@/services/solana'
+import { connectionConfig } from '@/services/solana'
 import { saveWalletAddress } from '@/services/storage'
 
 /**
@@ -30,11 +30,16 @@ export const APP_IDENTITY = {
 }
 
 /**
- * Saved wallet authorization (auth token + accounts) for mainnet. The key is versioned: v2 started
- * with the mainnet-only build, so auth tokens issued to the old devnet/mainnet switcher are never
- * replayed to the wallet. Old keys are deleted on start (see LEGACY_WALLET_KEYS).
+ * Saved wallet authorization (auth token + accounts), one per network: a token the wallet issued
+ * for mainnet is never replayed on devnet and the other way round. The mainnet key is unchanged
+ * from the mainnet-only build, so switching to this build keeps the connection. Keys of builds
+ * before that are deleted on start (see LEGACY_WALLET_KEYS).
  */
-export const WALLET_AUTH_KEY = 'orbit.mwa.auth.mainnet.v2'
+export const WALLET_AUTH_KEYS: Record<NetworkId, string> = {
+  mainnet: 'orbit.mwa.auth.mainnet.v2',
+  devnet: 'orbit.mwa.auth.devnet.v2',
+}
+export const WALLET_AUTH_KEY = WALLET_AUTH_KEYS.mainnet
 
 /** Revives PublicKey fields (`publicKey` and `address`) that JSON turned into base58 strings. */
 function revive(k: string, v: unknown) {
@@ -48,56 +53,79 @@ function revive(k: string, v: unknown) {
   return v
 }
 
-const walletCache: WalletAuthorizationCache = {
-  async get() {
-    const raw = await AsyncStorage.getItem(WALLET_AUTH_KEY)
-    if (!raw) return undefined
-    try {
-      const auth = JSON.parse(raw, revive) as WalletAuthorization
-      // A malformed record is worse than none: drop it and start a fresh connect.
-      if (!auth?.authToken || !auth.selectedAccount?.publicKey) throw new Error('bad auth record')
-      return auth
-    } catch {
-      await AsyncStorage.removeItem(WALLET_AUTH_KEY)
-      return undefined
-    }
-  },
-  async set(value: WalletAuthorization | undefined) {
-    if (value) await AsyncStorage.setItem(WALLET_AUTH_KEY, JSON.stringify(value))
-    else await AsyncStorage.removeItem(WALLET_AUTH_KEY)
-  },
-  async clear() {
-    await AsyncStorage.removeItem(WALLET_AUTH_KEY)
-  },
+function makeWalletCache(key: string): WalletAuthorizationCache {
+  return {
+    async get() {
+      const raw = await AsyncStorage.getItem(key)
+      if (!raw) return undefined
+      try {
+        const auth = JSON.parse(raw, revive) as WalletAuthorization
+        // A malformed record is worse than none: drop it and start a fresh connect.
+        if (!auth?.authToken || !auth.selectedAccount?.publicKey) throw new Error('bad auth record')
+        return auth
+      } catch {
+        await AsyncStorage.removeItem(key)
+        return undefined
+      }
+    },
+    async set(value: WalletAuthorization | undefined) {
+      if (value) await AsyncStorage.setItem(key, JSON.stringify(value))
+      else await AsyncStorage.removeItem(key)
+    },
+    async clear() {
+      await AsyncStorage.removeItem(key)
+    },
+  }
+}
+
+const walletCaches: Record<NetworkId, WalletAuthorizationCache> = {
+  mainnet: makeWalletCache(WALLET_AUTH_KEYS.mainnet),
+  devnet: makeWalletCache(WALLET_AUTH_KEYS.devnet),
 }
 
 /** Forgets the saved wallet connection on this phone (used by Settings > Reset and after auth failures). */
 export async function clearWalletAuthorization() {
-  await AsyncStorage.multiRemove([WALLET_AUTH_KEY, ...LEGACY_WALLET_KEYS]).catch(() => {})
+  await AsyncStorage.multiRemove([...Object.values(WALLET_AUTH_KEYS), ...LEGACY_WALLET_KEYS]).catch(() => {})
 }
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
 
-// Remove authorization records written by builds that had a devnet/mainnet switch.
+// Remove authorization records written by older builds (before per-network v2 keys).
 AsyncStorage.multiRemove(LEGACY_WALLET_KEYS).catch(() => {})
 
 export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <SettingsProvider>
-        <MobileWalletProvider
-          chain={SOLANA_CHAIN}
-          endpoint={RPC_URL}
-          commitmentOrConfig={CONNECTION_CONFIG}
-          identity={APP_IDENTITY}
-          cache={walletCache}
-        >
-          <WalletSync />
-          <CircleSyncer />
-          {children}
-        </MobileWalletProvider>
+        <WalletLayer>{children}</WalletLayer>
       </SettingsProvider>
     </QueryClientProvider>
+  )
+}
+
+/**
+ * Mobile Wallet Adapter for the network in Settings (solana:mainnet or solana:devnet, with that
+ * network's RPC and saved authorization). Keyed by network: switching rebuilds the wallet store,
+ * so nothing from one network leaks into the other. Waits for settings so it never starts on the
+ * wrong network.
+ */
+function WalletLayer({ children }: PropsWithChildren) {
+  const { settings, ready } = useSettings()
+  const network = settings.network
+  if (!ready) return null
+  return (
+    <MobileWalletProvider
+      key={network}
+      chain={networkConfig(network).chain}
+      endpoint={networkConfig(network).rpcUrls[0]}
+      commitmentOrConfig={connectionConfig(network)}
+      identity={APP_IDENTITY}
+      cache={walletCaches[network]}
+    >
+      <WalletSync />
+      <CircleSyncer />
+      {children}
+    </MobileWalletProvider>
   )
 }
 

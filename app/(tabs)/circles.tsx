@@ -1,101 +1,199 @@
 import { useRouter } from 'expo-router'
 import { Pressable, View } from 'react-native'
-import { Attribution, Body, Button, Card, H1, H2, Muted, Num, Row, Screen } from '@/components/ui'
+import {
+  Attribution,
+  Button,
+  Card,
+  H2,
+  Muted,
+  Pill,
+  ProgressBar,
+  Row,
+  Screen,
+  ScreenHeader,
+  Stat,
+  Text,
+} from '@/components/ui'
 import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
-import { useCircleMeta, useCircles, useWalletAddress } from '@/services/hooks'
+import { useCircleMeta, useCirclePayments, useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
 import { avatarForAddress, resolveAvatar } from '@/lib/avatars'
 import { useSettings } from '@/components/settings-provider'
-import { currentRound, payoutRoundFor, potUsd, roundDueDate } from '@/lib/circle/rounds'
+import { cadenceLabel, circleSummary, shortDay } from '@/lib/circle/summary'
+import { Circle } from '@/lib/circle/types'
 import { formatUsd } from '@/lib/pricing'
+import { shortAddress } from '@/lib/address'
+
+/** Overlapping member avatars (at most 5, then +N). */
+function AvatarStack({ members, avatarOf }: { members: string[]; avatarOf: (a: string) => number }) {
+  return (
+    <Row style={{ justifyContent: 'flex-start', gap: 0 }}>
+      {members.slice(0, 5).map((m, i) => (
+        <View key={m} style={{ marginLeft: i ? -8 : 0, borderRadius: 14, borderWidth: 2, borderColor: colors.card }}>
+          <Avatar id={avatarOf(m)} size={24} />
+        </View>
+      ))}
+      {members.length > 5 ? (
+        <Text style={{ fontSize: 12, color: colors.muted, marginLeft: space.xs }}>+{members.length - 5}</Text>
+      ) : null}
+    </Row>
+  )
+}
+
+/** One Circle at a glance: name and status, share, cadence, members, this round's progress, next payout. */
+function CircleCard({
+  circle,
+  me,
+  avatarOf,
+  nameOf,
+  onPress,
+}: {
+  circle: Circle
+  me: string | null
+  avatarOf: (a: string) => number
+  nameOf: (a: string) => string
+  onPress: () => void
+}) {
+  const payments = useCirclePayments(circle)
+  const s = circleSummary(circle, payments.data, me)
+  const statusTint =
+    s.stage === 'active'
+      ? colors.accent
+      : s.stage === 'completed'
+        ? colors.green
+        : s.stage === 'waiting'
+          ? colors.amber
+          : colors.muted
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${circle.name}`} onPress={onPress}>
+      {({ pressed }) => (
+        <Card style={{ gap: space.md, opacity: pressed ? 0.85 : 1 }}>
+          <Row>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
+                <H2 style={{ flexShrink: 1 }}>{circle.name}</H2>
+                {circle.network === 'devnet' ? <Pill label="Test" tint={colors.amber} /> : null}
+              </Row>
+              <Muted>
+                {formatUsd(circle.amountUsd)} · {cadenceLabel(circle.cadence)}
+              </Muted>
+            </View>
+            <Pill label={s.status} tint={statusTint} />
+            <Icon name="chevronRight" size={16} color={colors.faint} />
+          </Row>
+
+          <Row style={{ gap: space.md }}>
+            <Stat label="Share" value={formatUsd(circle.amountUsd)} />
+            <Stat label="Payout" value={formatUsd(s.payoutUsd)} />
+            <Stat label="Members" value={String(circle.members.length)} />
+          </Row>
+
+          {s.stage === 'active' ? (
+            <View style={{ gap: 6 }}>
+              <Row>
+                <Muted>This round</Muted>
+                <Muted style={{ fontVariant: ['tabular-nums'] }}>
+                  {payments.isLoading ? 'checking…' : `${s.paid} of ${s.owed} paid`}
+                </Muted>
+              </Row>
+              <ProgressBar value={s.progress} tint={s.paid === s.owed && s.owed > 0 ? colors.green : colors.accent} />
+            </View>
+          ) : null}
+
+          <Row>
+            <AvatarStack members={circle.members} avatarOf={avatarOf} />
+            <Muted numberOfLines={1} style={{ flexShrink: 1, textAlign: 'right' }}>
+              {s.stage === 'completed'
+                ? s.myRound
+                  ? `You collected in round ${s.myRound}`
+                  : 'All rounds done'
+                : s.stage === 'waiting'
+                  ? 'Share the invite'
+                  : s.collector === me
+                    ? `You collect ${shortDay(s.payoutDate)}`
+                    : `${nameOf(s.collector)} collects ${shortDay(s.payoutDate)}`}
+            </Muted>
+          </Row>
+        </Card>
+      )}
+    </Pressable>
+  )
+}
 
 export default function CirclesScreen() {
   const router = useRouter()
   const { circles } = useCircles()
+  const { labels } = useLabels()
   const me = useWalletAddress()
   const { meta } = useCircleMeta()
   const { settings } = useSettings()
   const avatarOf = (circleId: string, a: string) =>
     a === me ? resolveAvatar(settings.avatarId, me) : (meta[circleId]?.profiles[a]?.avatar ?? avatarForAddress(a))
+  const nameOf = (circleId: string, a: string) =>
+    a === me ? 'You' : labels[a] || meta[circleId]?.profiles[a]?.name || shortAddress(a)
+  const test = settings.network === 'devnet'
+
   return (
     <Screen>
-      <H1>Circles</H1>
-      <Muted>
-        Save together in dollars. Everyone pays the same share each round in USDC, USDT, SOL, BTC or ETH on Solana,
-        priced live by CoinGecko. Members take turns collecting the total payout.
-      </Muted>
-      <Row style={{ gap: space.sm }}>
-        <Button title="New Circle" icon="plus" onPress={() => router.push('/circle/new')} style={{ flex: 1 }} />
-        <Button
-          title="Join with QR"
-          icon="scan"
-          variant="secondary"
-          onPress={() => router.push('/scan')}
-          style={{ flex: 1 }}
-        />
-      </Row>
+      <ScreenHeader
+        title="Circles"
+        subtitle="Save together in dollars. Everyone pays the same share each round; members take turns collecting the payout."
+      />
+
       {circles.length === 0 ? (
-        <Card>
-          <H2>No Circles yet</H2>
-          <Muted>
-            Create one and share the QR, or scan a friend&apos;s invite. Circles you are added to show up here by
-            themselves.
+        <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 28,
+              backgroundColor: colors.accentSoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name="circles" size={26} color={colors.accent} />
+          </View>
+          <H2>{test ? 'No Test Circles yet' : 'No Circles yet'}</H2>
+          <Muted style={{ textAlign: 'center' }}>
+            {test
+              ? 'Circles you make on the Test network use free devnet tokens. Your Main Circles stay on Main.'
+              : 'Start one with friends or family and share the invite. Circles you are added to appear here by themselves.'}
           </Muted>
+          <Button
+            title="New Circle"
+            icon="plus"
+            onPress={() => router.push('/circle/new')}
+            style={{ alignSelf: 'stretch' }}
+          />
+          <Muted onPress={() => router.push('/scan')}>Have an invite? Scan it</Muted>
         </Card>
       ) : (
-        circles.map((c) => {
-          const info = currentRound(c)
-          const mine = me ? payoutRoundFor(c, me) : null
-          return (
-            <Pressable key={c.id} accessibilityRole="button" onPress={() => router.push(`/circle/${c.id}`)}>
-              {({ pressed }) => (
-                <Card style={{ opacity: pressed ? 0.85 : 1 }}>
-                  <Row>
-                    <H2 style={{ flex: 1 }}>{c.name}</H2>
-                    <Icon name="chevronRight" size={18} color={colors.muted} />
-                  </Row>
-                  <Row style={{ justifyContent: 'flex-start', gap: space.lg }}>
-                    <View>
-                      <Muted>Share</Muted>
-                      <Num style={{ fontWeight: '600' }}>{formatUsd(c.amountUsd)}</Num>
-                    </View>
-                    <View>
-                      <Muted>Payout</Muted>
-                      <Num style={{ fontWeight: '600' }}>{formatUsd(potUsd(c))}</Num>
-                    </View>
-                    <View>
-                      <Muted>Members</Muted>
-                      <Num style={{ fontWeight: '600' }}>{c.members.length}</Num>
-                    </View>
-                  </Row>
-                  <Row style={{ justifyContent: 'flex-start', gap: 0 }}>
-                    {c.members.slice(0, 6).map((m, i) => (
-                      <View
-                        key={m}
-                        style={{ marginLeft: i ? -8 : 0, borderRadius: 13, borderWidth: 2, borderColor: colors.card }}
-                      >
-                        <Avatar id={avatarOf(c.id, m)} size={22} />
-                      </View>
-                    ))}
-                    {c.members.length > 6 ? <Muted> +{c.members.length - 6}</Muted> : null}
-                  </Row>
-                  <Body style={{ color: colors.muted, fontSize: 13 }}>
-                    {c.cadence === 'weekly' ? 'Weekly' : 'Every 2 weeks'} ·{' '}
-                    {info.stage === 'not_started'
-                      ? `starts ${info.dueDate.toDateString()}`
-                      : info.stage === 'completed'
-                        ? 'completed'
-                        : c.members.length < 2
-                          ? 'waiting for members'
-                          : `round ${info.round} of ${c.members.length}`}
-                    {mine ? ` · you collect in round ${mine} (${roundDueDate(c, mine).toDateString().slice(4)})` : ''}
-                  </Body>
-                </Card>
-              )}
-            </Pressable>
-          )
-        })
+        <>
+          <Row style={{ gap: space.sm }}>
+            <Button title="New Circle" icon="plus" onPress={() => router.push('/circle/new')} style={{ flex: 1 }} />
+            <Button
+              title="Join with QR"
+              icon="scan"
+              variant="secondary"
+              onPress={() => router.push('/scan')}
+              style={{ flex: 1 }}
+            />
+          </Row>
+          <View style={{ gap: space.md }}>
+            {circles.map((c) => (
+              <CircleCard
+                key={c.id}
+                circle={c}
+                me={me}
+                avatarOf={(a) => avatarOf(c.id, a)}
+                nameOf={(a) => nameOf(c.id, a)}
+                onPress={() => router.push(`/circle/${c.id}`)}
+              />
+            ))}
+          </View>
+        </>
       )}
       <Attribution />
     </Screen>

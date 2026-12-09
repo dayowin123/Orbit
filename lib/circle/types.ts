@@ -18,6 +18,31 @@ export interface Circle {
   startDate: string
   /** Ordered member wallet addresses. members[i] collects in round i + 1. */
   members: string[]
-  /** Always 'mainnet'. Circles saved by older builds as 'devnet' are migrated on load. */
-  network: 'mainnet'
+  /**
+   * 'mainnet' (Main) or 'devnet' (Test). The shared Circle server only knows mainnet, so a Test
+   * Circle is also marked in its id (TEST_ID_SUFFIX) and the network survives a sync round trip.
+   */
+  network: CircleNetwork
+}
+
+export type CircleNetwork = 'mainnet' | 'devnet'
+
+/**
+ * Test Circles get ids of 10 random characters plus this suffix (14 characters). Main ids are
+ * always 10 characters, so the two can never be confused.
+ */
+export const TEST_ID_SUFFIX = 'test'
+
+export function isTestCircleId(id: string): boolean {
+  return typeof id === 'string' && id.length === 14 && id.endsWith(TEST_ID_SUFFIX)
+}
+
+/** The network a Circle belongs to, read from its id (the only marker that survives sync). */
+export function circleNetwork(c: Pick<Circle, 'id'>): CircleNetwork {
+  return isTestCircleId(c.id) ? 'devnet' : 'mainnet'
+}
+
+/** The Circles that belong to a network (each Circle only shows and acts on its own network). */
+export function circlesOn<T extends Pick<Circle, 'network'>>(circles: T[], network: CircleNetwork): T[] {
+  return circles.filter((c) => c.network === network)
 }

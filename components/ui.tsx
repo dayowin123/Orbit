@@ -20,6 +20,7 @@ import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/t
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
 import { Icon, IconName } from './icon'
 import { emitInputFocus, onInputFocus, useKeyboard } from '@/services/keyboard'
+import { useSettings } from './settings-provider'
 
 /**
  * App text. Always renders in the bundled Inter font (some phones, e.g. Samsung with a handwriting
@@ -306,6 +307,72 @@ export function ListRow({
     >
       {content}
     </Pressable>
+  )
+}
+
+/** Small tinted label (status, network). Tint is a theme colour; the background is the same at 15%. */
+export function Pill({ label, tint = colors.accent, icon }: { label: string; tint?: string; icon?: IconName }) {
+  return (
+    <View style={[styles.pill, { backgroundColor: tint + '26' }]}>
+      {icon ? <Icon name={icon} size={12} color={tint} /> : null}
+      <Text style={[styles.pillText, { color: tint }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  )
+}
+
+/**
+ * Amber "Test network" pill, shown only while Orbit is on devnet, so screenshots and demo videos
+ * never pass test money off as real. Renders nothing on Main.
+ */
+export function NetworkPill() {
+  const { settings } = useSettings()
+  if (settings.network !== 'devnet') return null
+  return <Pill label="Test network" tint={colors.amber} />
+}
+
+/** Tab screen title: H1, the Test network pill when on devnet, and an optional action on the right. */
+export function ScreenHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Row>
+        <Row style={{ flex: 1, justifyContent: 'flex-start', gap: space.sm }}>
+          <H1 style={{ flexShrink: 1 }}>{title}</H1>
+          <NetworkPill />
+        </Row>
+        {right}
+      </Row>
+      {subtitle ? <Muted>{subtitle}</Muted> : null}
+    </View>
+  )
+}
+
+/** Thin progress bar (0..1). */
+export function ProgressBar({ value, tint = colors.accent }: { value: number; tint?: string }) {
+  const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
+  return (
+    <View
+      style={styles.progressTrack}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ now: Math.round(pct * 100), min: 0, max: 100 }}
+    >
+      <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: tint }]} />
+    </View>
+  )
+}
+
+/** One figure in a stats row: caption over a tabular number. */
+export function Stat({ label, value, tint }: { label: string; value: string; tint?: string }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={[styles.muted, { fontSize: 12 }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={[styles.text, styles.tabular, { fontWeight: '600', color: tint ?? colors.text }]} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
   )
 }
 
@@ -615,6 +682,18 @@ export const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   segment: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.sm },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'center',
+    paddingVertical: 3,
+    paddingHorizontal: space.sm,
+    borderRadius: radius.pill,
+  },
+  pillText: { fontSize: 11, lineHeight: 14, fontFamily: fonts.semibold, letterSpacing: 0.2 },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.cardAlt, overflow: 'hidden' },
+  progressFill: { height: 6, borderRadius: 3 },
   attribution: { ...type.small, fontSize: 12, color: colors.faint, textDecorationLine: 'underline' },
   errorCard: {
     backgroundColor: colors.card,

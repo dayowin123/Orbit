@@ -28,7 +28,10 @@ async function fresh(): Promise<WidgetSnapshot | null> {
 
 function draw(props: WidgetTaskHandlerProps, snapshot: WidgetSnapshot | null) {
   try {
-    props.renderWidget(<OrbitWidget snapshot={snapshot} />)
+    // The launcher's size for this widget picks the layout (small, medium or large).
+    props.renderWidget(
+      <OrbitWidget snapshot={snapshot} width={props.widgetInfo?.width} height={props.widgetInfo?.height} />,
+    )
   } catch (e) {
     console.warn('[widget] render failed', e)
   }
