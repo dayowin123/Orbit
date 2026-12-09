@@ -1,16 +1,16 @@
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import Constants from 'expo-constants'
+import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Alert, Linking, Pressable, Switch, View } from 'react-native'
-import { Attribution, Body, Button, Card, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
+import { Alert, Linking, Switch, View } from 'react-native'
+import { Attribution, Button, Field, H1, ListRow, ListSection, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
-import { Icon } from '@/components/icon'
 import { ConnectCard } from '@/components/connect-card'
 import { colors, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import { tokensFor } from '@/lib/tokens'
 import { DEFAULT_PROXY_URL } from '@/lib/config'
-import { MAX_NAME_LENGTH } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
 import { checkNewPayments } from '@/services/background'
@@ -20,9 +20,23 @@ import { stopSpeaking } from '@/services/tts'
 import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 
+const REPO_URL = 'https://github.com/dayowin123/Orbit'
+const COINGECKO_URL = 'https://www.coingecko.com/en/api'
+
 export default function SettingsScreen() {
   const { settings } = useSettings()
-  return <SettingsBody key={`${settings.proxyUrl}|${settings.name}`} />
+  return <SettingsBody key={settings.proxyUrl} />
+}
+
+function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Switch
+      value={value}
+      onValueChange={onChange}
+      trackColor={{ true: colors.accent, false: colors.border }}
+      thumbColor="#FFFFFF"
+    />
+  )
 }
 
 function SettingsBody() {
@@ -31,9 +45,12 @@ function SettingsBody() {
   const profile = useProfile()
   const { account, disconnect } = useMobileWallet()
   const [proxy, setProxy] = useState(settings.proxyUrl)
-  const [name, setName] = useState(settings.name)
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [checking, setChecking] = useState(false)
   const address = account?.publicKey.toBase58() ?? null
+  const version = Constants.expoConfig?.version ?? '1.0.0'
+  const customProxy = settings.proxyUrl.replace(/\/+$/, '') !== DEFAULT_PROXY_URL.replace(/\/+$/, '')
 
   const testProxy = async () => {
     setTesting(true)
@@ -42,8 +59,8 @@ function SettingsBody() {
       const res = await fetch(`${base}/api/v3/ping`)
       const body = await res.json().catch(() => ({}))
       Alert.alert(
-        res.ok ? 'Proxy OK' : 'Proxy error',
-        res.ok ? 'CoinGecko is reachable through your proxy.' : (body.error ?? `HTTP ${res.status}`),
+        res.ok ? 'Connection OK' : 'Proxy error',
+        res.ok ? 'CoinGecko is reachable through this proxy.' : (body.error ?? `HTTP ${res.status}`),
       )
     } catch (e) {
       Alert.alert('Proxy unreachable', e instanceof Error ? e.message : String(e))
@@ -52,10 +69,16 @@ function SettingsBody() {
     }
   }
 
+  const confirmDisconnect = () =>
+    Alert.alert('Disconnect wallet?', 'Orbit forgets this wallet on this phone. Your funds are not touched.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Disconnect', style: 'destructive', onPress: () => resetWalletConnection(disconnect) },
+    ])
+
   const resetWallet = () =>
     Alert.alert(
       'Reset wallet connection?',
-      'Orbit forgets the saved wallet authorization on this phone. Your wallet and funds are not touched. Connect again afterwards.',
+      'Use this if your wallet keeps failing to connect. Orbit clears its saved authorization on this phone; your wallet and funds are not touched. If the approval still never appears, force stop Phantom in Settings > Apps, then connect again.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -66,182 +89,163 @@ function SettingsBody() {
       ],
     )
 
+  const checkPayments = async () => {
+    setChecking(true)
+    const n = await checkNewPayments().catch(() => 0)
+    setChecking(false)
+    Alert.alert('Circle payments', n ? `${n} new payment${n === 1 ? '' : 's'} found.` : 'You are up to date.')
+  }
+
   return (
     <Screen>
       <H1>Settings</H1>
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => router.push('/profile')}>
-        <Card>
-          <Row>
-            <Row style={{ justifyContent: 'flex-start', gap: space.md, flex: 1 }}>
-              <Avatar id={profile.avatar} size={44} />
-              <View style={{ flex: 1 }}>
-                <Body style={{ fontWeight: '600' }}>{profile.name || 'Add your name'}</Body>
-                <Muted>Profile and avatar</Muted>
-              </View>
-            </Row>
-            <Icon name="chevronRight" size={18} color={colors.muted} />
-          </Row>
-        </Card>
-      </Pressable>
-
-      <Card>
-        <Field
-          label="Name"
-          value={name}
-          onChangeText={setName}
-          placeholder="What should we call you?"
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={MAX_NAME_LENGTH + 1}
+      <ListSection>
+        <ListRow
+          leading={<Avatar id={profile.avatar} size={44} />}
+          title={profile.name || 'Add your name'}
+          subtitle={address ? shortAddress(address, 6) : 'Name, avatar and wallet'}
+          onPress={() => router.push('/profile')}
         />
-        <Button
-          title="Save name"
-          variant="secondary"
-          disabled={name.trim() === settings.name}
-          onPress={() => profile.setName(name)}
-        />
-      </Card>
+      </ListSection>
 
-      <Card>
-        <H2>Wallet</H2>
-        {address ? (
-          <>
-            <Row>
-              <Muted>Connected</Muted>
-              <Body>{shortAddress(address, 6)}</Body>
-            </Row>
-            <Muted>
-              Solana mainnet. Circles can be paid in{' '}
-              {tokensFor()
-                .map((t) => t.symbol)
-                .join(', ')}
-              .
-            </Muted>
-            <Button
-              title="Disconnect"
-              variant="secondary"
-              icon="logout"
-              onPress={() => resetWalletConnection(disconnect)}
-            />
-          </>
-        ) : (
-          <Muted>No wallet connected.</Muted>
-        )}
-        <Button title="Reset wallet connection" variant="danger" icon="refresh" onPress={resetWallet} />
-        <Muted>
-          Use Reset if your wallet keeps failing to connect: Orbit clears its saved authorization and starts fresh.
-        </Muted>
-      </Card>
+      <ListSection
+        title="Wallet"
+        footer={`Solana mainnet. Circles can be paid in ${tokensFor()
+          .map((t) => t.symbol)
+          .join(', ')}.`}
+      >
+        <ListRow
+          icon="wallet"
+          title={address ? 'Connected' : 'Not connected'}
+          value={address ? shortAddress(address, 4) : undefined}
+          tint={address ? colors.green : colors.muted}
+          onPress={
+            address
+              ? () => Clipboard.setStringAsync(address).then(() => Alert.alert('Copied', 'Wallet address copied'))
+              : undefined
+          }
+          chevron={false}
+        />
+        {address ? <ListRow icon="logout" title="Disconnect" onPress={confirmDisconnect} chevron={false} /> : null}
+        <ListRow
+          icon="refresh"
+          title="Reset wallet connection"
+          subtitle="Fixes a wallet that will not connect"
+          destructive
+          onPress={resetWallet}
+          chevron={false}
+        />
+      </ListSection>
       {!address ? <ConnectCard /> : null}
 
-      <Card>
-        <H2>Price proxy</H2>
-        <Muted>
-          Orbit never ships a CoinGecko key. Prices come through a small proxy you host for free (see README).
-        </Muted>
-        <Field
-          label="Proxy URL"
-          value={proxy}
-          onChangeText={setProxy}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
+      <ListSection title="Notifications">
+        <ListRow
+          icon="bell"
+          title="Circle reminders"
+          subtitle="Payment due, your payout turn, members paid"
+          right={<Toggle value={settings.notifications} onChange={(v) => update({ notifications: v })} />}
         />
-        <Row style={{ gap: space.sm }}>
-          <Button
-            title="Save"
-            onPress={() => update({ proxyUrl: proxy.trim() || DEFAULT_PROXY_URL })}
-            style={{ flex: 1 }}
-          />
-          <Button title="Test" variant="secondary" loading={testing} onPress={testProxy} style={{ flex: 1 }} />
-        </Row>
-      </Card>
+        <ListRow icon="check" title="Check payments now" loading={checking} onPress={checkPayments} />
+      </ListSection>
 
-      <Card>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <H2>Circle reminders</H2>
-            <Muted>Payment due tomorrow, your turn to collect, and member paid. All local, no push server.</Muted>
-          </View>
-          <Switch
-            value={settings.notifications}
-            onValueChange={(v) => update({ notifications: v })}
-            trackColor={{ true: colors.accent, false: colors.border }}
-          />
-        </Row>
-        <Button
-          title="Check Circle payments now"
-          variant="secondary"
-          onPress={async () => {
-            const n = await checkNewPayments().catch(() => 0)
-            Alert.alert('Done', n ? `${n} new payment(s) found.` : 'No new payments.')
-          }}
-        />
-      </Card>
-
-      <Card>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <H2>Spoken replies</H2>
-            <Muted>
-              Ask reads its answers aloud in a natural voice from the Orbit proxy. You always get the text too.
-            </Muted>
-          </View>
-          <Switch
-            value={settings.voiceReplies}
-            onValueChange={(v) => {
-              if (!v) stopSpeaking()
-              update({ voiceReplies: v })
-            }}
-            trackColor={{ true: colors.accent, false: colors.border }}
-          />
-        </Row>
-        <Button
-          title="Clear Ask history"
-          variant="secondary"
-          onPress={() =>
-            clearChat()
-              .then(() => Alert.alert('Cleared', 'Ask forgot this conversation.'))
-              .catch(() => {})
+      <ListSection title="Ask Orbit">
+        <ListRow
+          icon="volume"
+          title="Spoken replies"
+          subtitle="Read answers aloud. Text is always shown."
+          right={
+            <Toggle
+              value={settings.voiceReplies}
+              onChange={(v) => {
+                if (!v) stopSpeaking()
+                update({ voiceReplies: v })
+              }}
+            />
           }
         />
-      </Card>
+        <ListRow
+          icon="trash"
+          title="Clear conversation"
+          onPress={() =>
+            Alert.alert('Clear conversation?', 'Ask forgets this chat on this phone.', [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Clear',
+                style: 'destructive',
+                onPress: () => clearChat().catch(() => {}),
+              },
+            ])
+          }
+          chevron={false}
+        />
+      </ListSection>
 
-      <Card>
-        <H2>Home-screen widget</H2>
-        <Muted>
-          Long-press your home screen, then Widgets, then Orbit. Shows the SKR price with its 7-day chart, your wallet
-          balance and your Circle&apos;s progress.
-        </Muted>
-        <Row style={{ gap: space.sm }}>
-          <Button
-            title="Add widget"
-            variant="secondary"
-            style={{ flex: 1 }}
-            onPress={() =>
-              requestPinWidget().catch(() =>
-                Alert.alert('Add it from your launcher', 'Long-press the home screen, then Widgets, then Orbit.'),
-              )
-            }
-          />
-          <Button
-            title="Refresh"
-            variant="secondary"
-            style={{ flex: 1 }}
-            onPress={() => refreshWidget().then(() => Alert.alert('Widget updated'))}
-          />
-        </Row>
-      </Card>
+      <ListSection
+        title="Home screen"
+        footer="Shows the SKR price with its 7-day chart, your balance and Circle progress."
+      >
+        <ListRow
+          icon="grid"
+          title="Add widget"
+          onPress={() =>
+            requestPinWidget().catch(() =>
+              Alert.alert('Add it from your launcher', 'Long-press the home screen, then Widgets, then Orbit.'),
+            )
+          }
+        />
+        <ListRow
+          icon="refresh"
+          title="Refresh widget"
+          onPress={() => refreshWidget().then(() => Alert.alert('Widget updated'))}
+          chevron={false}
+        />
+      </ListSection>
 
-      <Card>
-        <H2>Privacy</H2>
-        <Body style={{ color: colors.muted }}>
-          Orbit stores only public data on this phone: settings, your name and avatar, Circles, wallet addresses and the
-          names you give them. Keys stay in your wallet.
-        </Body>
-        <Muted onPress={() => Linking.openURL('https://github.com/dayowin123/Orbit')}>Source code on GitHub</Muted>
-      </Card>
+      <ListSection title="Advanced">
+        <ListRow
+          icon="server"
+          title="Price data source"
+          subtitle="CoinGecko through the Orbit proxy. No key on this phone."
+          value={customProxy ? 'Custom' : 'Default'}
+          onPress={() => setShowAdvanced((s) => !s)}
+        />
+      </ListSection>
+      {showAdvanced ? (
+        <View style={{ gap: space.sm }}>
+          <Field
+            label="Proxy URL"
+            value={proxy}
+            onChangeText={setProxy}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
+          <Row style={{ gap: space.sm }}>
+            <Button
+              title="Save"
+              onPress={() => update({ proxyUrl: proxy.trim() || DEFAULT_PROXY_URL })}
+              style={{ flex: 1 }}
+            />
+            <Button title="Test" variant="secondary" loading={testing} onPress={testProxy} style={{ flex: 1 }} />
+          </Row>
+          {customProxy ? (
+            <Button title="Use default" variant="ghost" onPress={() => update({ proxyUrl: DEFAULT_PROXY_URL })} />
+          ) : null}
+        </View>
+      ) : null}
+
+      <ListSection
+        title="About"
+        footer="Orbit stores only public data on this phone: settings, your name and avatar, Circles and the names you give wallets. Keys stay in your wallet."
+      >
+        <ListRow icon="shield" title="Privacy" subtitle="No account, no tracking, keys never leave your wallet" />
+        <ListRow icon="code" title="Source code" value="GitHub" onPress={() => Linking.openURL(REPO_URL)} />
+        <ListRow icon="external" title="Price data by CoinGecko" onPress={() => Linking.openURL(COINGECKO_URL)} />
+        <ListRow icon="info" title="Version" value={version} />
+      </ListSection>
+
+      <Muted style={{ textAlign: 'center', marginTop: space.sm }}>Orbit · Built for Solana Mobile</Muted>
       <Attribution onchain />
     </Screen>
   )

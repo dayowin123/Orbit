@@ -94,13 +94,22 @@ export function buildInviteUrl(c: Circle): string {
   return `${INVITE_SCHEME}://join?v=${INVITE_VERSION}&d=${encodeInvite(c)}`
 }
 
-/** Accepts orbit://join?v=1&d=..., orbit:///join?..., or a raw code. */
+/**
+ * Clickable https invite for chat apps (they never linkify orbit://). The Worker's /join page opens
+ * the orbit:// link in the app, or offers the APK when Orbit is not installed.
+ */
+export function buildShareUrl(c: Circle, base: string): string {
+  return `${base.replace(/\/+$/, '')}/join?v=${INVITE_VERSION}&d=${encodeInvite(c)}`
+}
+
+/** Accepts orbit://join?v=1&d=..., orbit:///join?..., https://<host>/join?..., or a raw code. */
 export function parseInviteUrl(input: string): Circle {
   const text = input.trim()
   const q = text.indexOf('?')
   if (q === -1) return decodeInvite(text)
   const head = text.slice(0, q).toLowerCase()
-  if (!/^orbit:\/{2,3}join\/?$/.test(head)) throw new Error('Not an Orbit invite link')
+  if (!/^orbit:\/{2,3}join\/?$/.test(head) && !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/join\/?$/.test(head))
+    throw new Error('Not an Orbit invite link')
   const params: Record<string, string> = {}
   for (const part of text.slice(q + 1).split('&')) {
     const [k, v = ''] = part.split('=')

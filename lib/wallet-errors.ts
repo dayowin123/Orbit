@@ -45,6 +45,10 @@ const rawOf = (e: unknown) => (e instanceof Error ? e.message : String(e ?? ''))
 export const MAINNET_HINT =
   'Make sure your wallet is unlocked and on Solana mainnet (in Phantom, Testnet Mode must be off).'
 
+/** Phantom can hold a stuck session and never show the approval sheet; force stopping it clears that. */
+export const FORCE_STOP_HINT =
+  'If the approval never appears, Phantom may be stuck: open Settings > Apps > Phantom > Force stop, then tap Retry.'
+
 /**
  * True when the saved authorization should be thrown away: the wallet rejected the auth token,
  * or the session broke in a way a stale token can cause. The next connect then starts clean.
@@ -82,11 +86,11 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
   const code = codeOf(e)
   if (e instanceof WalletClosedError)
     return stage === 'connect'
-      ? `The wallet closed without approving Orbit. ${MAINNET_HINT} Then tap Retry.`
+      ? `The wallet closed without approving Orbit. ${MAINNET_HINT} ${FORCE_STOP_HINT}`
       : 'Orbit did not get an answer from the wallet. If you approved it, the payment may still arrive: check your wallet activity before paying again.'
   if (e instanceof WalletTimeoutError || code === 'ERROR_SESSION_TIMEOUT')
     return stage === 'connect'
-      ? `The wallet opened but never approved the connection. ${MAINNET_HINT} Turning off Battery Saver also helps.`
+      ? `The wallet opened but never approved the connection. ${MAINNET_HINT} Turning off Battery Saver also helps. ${FORCE_STOP_HINT}`
       : `The wallet did not return a signature. If you approved it, check your wallet activity before paying again. ${MAINNET_HINT}`
   if (code === 'ERROR_WALLET_NOT_FOUND' || /no installed wallet/i.test(raw))
     return 'No Solana wallet that supports Mobile Wallet Adapter is installed. Install Phantom, Solflare or the Solana Mobile Fake Wallet, then tap Retry.'

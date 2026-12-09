@@ -18,6 +18,7 @@ import {
   TTS_VOICES,
 } from './ai.mjs'
 import { handlePred } from './predict.mjs'
+import { handleJoin } from './join.mjs'
 
 export const ROUTES = [
   { pattern: /^\/ping$/, params: [], ttl: 30 },
@@ -190,6 +191,7 @@ export async function handle(request, env, deps = {}) {
   if (url.pathname === '/ai/chat' || url.pathname === '/ai/tts') return handleAi(request, url, env, deps)
   if (url.pathname.startsWith('/circles/')) return handleCircleSync(request, env, deps)
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
+  if (url.pathname === '/join' || url.pathname === '/join/') return handleJoin(url)
   if (url.pathname.startsWith('/pred/')) {
     try {
       return await handlePred(url, env, deps, json)

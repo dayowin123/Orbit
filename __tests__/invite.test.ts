@@ -1,5 +1,6 @@
 import {
   buildInviteUrl,
+  buildShareUrl,
   decodeInvite,
   encodeInvite,
   generateCircleId,
@@ -28,6 +29,10 @@ describe('invite encode/decode', () => {
     expect(parseInviteUrl(url)).toEqual(c)
     expect(parseInviteUrl(url.replace('orbit://', 'orbit:///'))).toEqual(c)
     expect(parseInviteUrl(encodeInvite(c))).toEqual(c)
+    expect(parseInviteUrl(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/'))).toEqual(c)
+    expect(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/')).toMatch(
+      /^https:\/\/orbit-proxy\.someone\.workers\.dev\/join\?v=2&d=/,
+    )
   })
 
   it('rejects other links, versions and damaged data', () => {

@@ -223,6 +223,92 @@ export function Divider() {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: space.xs }} />
 }
 
+/**
+ * Grouped settings list: an uppercase caption over one rounded card of rows separated by hairlines
+ * (the pattern system settings use on Android and iOS).
+ */
+export function ListSection({ title, footer, children }: PropsWithChildren<{ title?: string; footer?: string }>) {
+  const items = React.Children.toArray(children).filter(Boolean)
+  return (
+    <View style={{ gap: space.sm }}>
+      {title ? <Text style={[styles.label, { marginLeft: space.xs, marginTop: space.sm }]}>{title}</Text> : null}
+      <View style={styles.listCard}>
+        {items.map((child, i) => (
+          <View key={i}>
+            {i > 0 ? <View style={styles.listDivider} /> : null}
+            {child}
+          </View>
+        ))}
+      </View>
+      {footer ? <Text style={[styles.muted, { marginHorizontal: space.xs, fontSize: 12 }]}>{footer}</Text> : null}
+    </View>
+  )
+}
+
+/** One settings row: tinted icon tile, title and optional subtitle, then a value, a switch or a chevron. */
+export function ListRow({
+  icon,
+  title,
+  subtitle,
+  value,
+  right,
+  onPress,
+  destructive,
+  tint = colors.accent,
+  chevron,
+  leading,
+  loading,
+}: {
+  icon?: IconName
+  title: string
+  subtitle?: string
+  value?: string
+  right?: ReactNode
+  onPress?: () => void
+  destructive?: boolean
+  tint?: string
+  chevron?: boolean
+  leading?: ReactNode
+  loading?: boolean
+}) {
+  const fg = destructive ? colors.red : colors.text
+  const content = (
+    <View style={styles.listRow}>
+      {leading ??
+        (icon ? (
+          <View style={[styles.listIcon, { backgroundColor: (destructive ? colors.red : tint) + '26' }]}>
+            <Icon name={icon} size={18} color={destructive ? colors.red : tint} />
+          </View>
+        ) : null)}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.text, { color: fg, fontWeight: '500' }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? <Text style={[styles.muted, { fontSize: 12.5 }]}>{subtitle}</Text> : null}
+      </View>
+      {value ? (
+        <Text style={[styles.muted, styles.tabular]} numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
+      {loading ? <ActivityIndicator color={colors.muted} /> : right}
+      {(chevron ?? (onPress && !right)) ? <Icon name="chevronRight" size={16} color={colors.faint} /> : null}
+    </View>
+  )
+  if (!onPress) return content
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      disabled={loading}
+      style={({ pressed }) => ({ backgroundColor: pressed ? colors.cardAlt : 'transparent' })}
+    >
+      {content}
+    </Pressable>
+  )
+}
+
 /** Section title with an optional action on the right ("See all"). */
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
@@ -470,6 +556,23 @@ export const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  listCard: {
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: 13,
+    minHeight: 56,
+  },
+  listIcon: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  listDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 60 },
   button: {
     borderRadius: radius.md,
     paddingVertical: 12,

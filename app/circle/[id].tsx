@@ -8,6 +8,7 @@ import { Avatar } from '@/components/avatar'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
 import { useProfile } from '@/services/profile'
+import { useSettings } from '@/components/settings-provider'
 import { colors, space } from '@/constants/theme'
 import {
   useCircleMeta,
@@ -26,11 +27,11 @@ import { avatarForAddress } from '@/lib/avatars'
 import { roundStatus } from '@/lib/chain/payments'
 import { checkQuotedPrice, potSummary } from '@/lib/circle/ledger'
 import { currentRound, potUsd, recipientForRound, roundDueDate, totalRounds } from '@/lib/circle/rounds'
-import { buildInviteUrl } from '@/lib/circle/invite'
+import { buildInviteUrl, buildShareUrl } from '@/lib/circle/invite'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { formatUnits } from '@/lib/quote'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { explorerTxUrl } from '@/lib/config'
+import { DEFAULT_PROXY_URL, explorerTxUrl } from '@/lib/config'
 import { getPayToken, tokensFor } from '@/lib/tokens'
 
 export default function CircleScreen() {
@@ -50,6 +51,7 @@ export default function CircleScreen() {
   const [addError, setAddError] = useState<string | null>(null)
   const market = useMarket()
   const profile = useProfile()
+  const { settings } = useSettings()
   const payments = useCirclePayments(circle)
   const histories = usePriceHistories(
     (payments.data ?? []).map((p) => getPayToken(p.token)?.coingeckoId).filter((x): x is string => !!x),
@@ -138,6 +140,7 @@ export default function CircleScreen() {
     summary.currentUsd !== null && summary.contributedUsd > 0 ? summary.currentUsd - summary.contributedUsd : null
   const iOwe = !!me && info.stage !== 'completed' && status.unpaid.includes(me)
   const inviteUrl = buildInviteUrl(circle)
+  const shareUrl = buildShareUrl(circle, settings.proxyUrl || DEFAULT_PROXY_URL)
 
   return (
     <Screen>
@@ -377,14 +380,14 @@ export default function CircleScreen() {
             title="Share link"
             icon="share"
             variant="secondary"
-            onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${inviteUrl}` })}
+            onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${shareUrl}` })}
           />
           <Button
             title="Copy"
             icon="copy"
             variant="secondary"
             onPress={async () => {
-              await Clipboard.setStringAsync(inviteUrl)
+              await Clipboard.setStringAsync(shareUrl)
               Alert.alert('Copied', 'Invite link copied')
             }}
           />
