@@ -105,3 +105,15 @@ describe('next events', () => {
     })
   })
 })
+
+describe('circleEventText', () => {
+  const { circleEventText } = require('@/lib/circle/rounds')
+  it('names the amount when a share is set', () => {
+    expect(circleEventText({ kind: 'collect', amountUsd: 60 })).toBe('You collect a $60.00 payout')
+    expect(circleEventText({ kind: 'pay', amountUsd: 20 })).toBe('Pay your $20.00 share')
+  })
+  it('never shows a $0.00 payout', () => {
+    expect(circleEventText({ kind: 'collect', amountUsd: 0 })).toBe('Your turn to collect · no contribution set')
+    expect(circleEventText({ kind: 'pay', amountUsd: 0 })).toBe('No contribution set')
+  })
+})

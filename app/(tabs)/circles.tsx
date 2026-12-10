@@ -82,7 +82,7 @@ function CircleCard({
 
           <Row style={{ gap: space.md }}>
             <Stat label="Share" value={formatUsd(circle.amountUsd)} />
-            <Stat label="Payout" value={formatUsd(s.payoutUsd)} />
+            <Stat label="Payout" value={s.payoutUsd > 0 ? formatUsd(s.payoutUsd) : 'Not set'} />
             <Stat label="Members" value={String(circle.members.length)} />
           </Row>
 

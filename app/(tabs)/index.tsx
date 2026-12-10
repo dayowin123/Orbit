@@ -25,7 +25,7 @@ import { NamePrompt } from '@/components/name-prompt'
 import { colors, radius, space } from '@/constants/theme'
 import { useCircles, useGenesis, useMarket, usePortfolio, useStripMarkets, useWalletAddress } from '@/services/hooks'
 import { useProfile } from '@/services/profile'
-import { daysUntil, nextCircleEvent } from '@/lib/circle/rounds'
+import { circleEventText, daysUntil, nextCircleEvent } from '@/lib/circle/rounds'
 import { formatUsd, usd24hChange, usdPrice } from '@/lib/pricing'
 import { greeting } from '@/lib/greeting'
 import { tokensFor } from '@/lib/tokens'
@@ -163,14 +163,10 @@ export default function HomeScreen() {
                   {ev.circleName} · round {ev.round} ·{' '}
                   {days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}
                 </Muted>
-                <Body style={{ fontWeight: '600' }}>
-                  {ev.kind === 'collect'
-                    ? `You collect a ${formatUsd(ev.amountUsd)} payout`
-                    : `Pay your ${formatUsd(ev.amountUsd)} share`}
-                </Body>
+                <Body style={{ fontWeight: '600' }}>{circleEventText(ev)}</Body>
                 <Button
-                  title={ev.kind === 'pay' ? 'Pay now' : 'View Circle'}
-                  variant={ev.kind === 'pay' ? 'primary' : 'secondary'}
+                  title={ev.kind === 'pay' && ev.amountUsd > 0 ? 'Pay now' : 'View Circle'}
+                  variant={ev.kind === 'pay' && ev.amountUsd > 0 ? 'primary' : 'secondary'}
                   onPress={() => router.push(`/circle/${ev.circleId}`)}
                 />
               </>

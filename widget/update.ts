@@ -115,11 +115,13 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
       snap.walletUp = pf.change24hUsd >= 0
     } catch {}
     const ev = nextCircleEvent(circles, address)
-    snap.nextEvent = ev
-      ? ev.kind === 'collect'
-        ? `You collect ${formatUsd(ev.amountUsd)} on ${shortDate(ev.date)}`
-        : `Pay ${formatUsd(ev.amountUsd)} by ${shortDate(ev.date)}`
-      : null
+    snap.nextEvent = !ev
+      ? null
+      : !(ev.amountUsd > 0)
+        ? `No contribution set · ${shortDate(ev.date)}`
+        : ev.kind === 'collect'
+          ? `You collect ${formatUsd(ev.amountUsd)} on ${shortDate(ev.date)}`
+          : `Pay ${formatUsd(ev.amountUsd)} by ${shortDate(ev.date)}`
     const circle = pickCircle(circles, address)
     if (circle) {
       const tile = await circleTile(circle, prices).catch(() => null)

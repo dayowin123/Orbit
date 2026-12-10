@@ -1,4 +1,5 @@
 import { CADENCE_DAYS, Circle } from './types'
+import { formatUsd } from '../pricing'
 
 const DAY_MS = 86_400_000
 
@@ -168,4 +169,15 @@ export function nextPayout(circles: Circle[], member: string, now: Date = new Da
       best = { circleId: c.id, circleName: c.name, round: r, kind: 'collect', date, amountUsd: potUsd(c) }
   }
   return best
+}
+
+/**
+ * Headline for the next Circle event on Home. A Circle with no dollar share set ($0) has nothing
+ * to pay or collect, so it never says "You collect a $0.00 payout".
+ */
+export function circleEventText(ev: Pick<CircleEvent, 'kind' | 'amountUsd'>): string {
+  if (!(ev.amountUsd > 0))
+    return ev.kind === 'collect' ? 'Your turn to collect · no contribution set' : 'No contribution set'
+  const usd = formatUsd(ev.amountUsd)
+  return ev.kind === 'collect' ? `You collect a ${usd} payout` : `Pay your ${usd} share`
 }
