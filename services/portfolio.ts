@@ -1,6 +1,6 @@
 import { CoinGeckoClient, OnchainQuote } from './coingecko'
 import { getConnection, getHoldings } from './solana'
-import { getActiveNetwork, KNOWN_MINT_IDS, NetworkId, SKR_COINGECKO_ID } from '@/lib/config'
+import { KNOWN_MINT_IDS, SKR_COINGECKO_ID } from '@/lib/config'
 import { portfolioChange24h, portfolioUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
 import { coingeckoIdsFor } from '@/lib/tokens'
 
@@ -32,16 +32,12 @@ export interface Portfolio {
  * SKR, JUP, BONK) are priced by CoinGecko id with one /simple/price call; other mints on
  * mainnet via /simple/token_price/solana, then GeckoTerminal onchain prices for the long tail.
  */
-export async function loadPortfolio(
-  owner: string,
-  proxyUrl: string,
-  network: NetworkId = getActiveNetwork(),
-): Promise<Portfolio> {
+export async function loadPortfolio(owner: string, proxyUrl: string): Promise<Portfolio> {
   const cg = new CoinGeckoClient(proxyUrl)
-  const { sol, tokens } = await getHoldings(getConnection(network), owner)
+  const { sol, tokens } = await getHoldings(getConnection(), owner)
   const nonzero = tokens.filter((t) => t.amount > 0 && t.decimals > 0)
   const ids = [
-    ...coingeckoIdsFor(network),
+    ...coingeckoIdsFor(),
     SKR_COINGECKO_ID,
     ...nonzero.map((t) => KNOWN_MINT_IDS[t.mint]?.id).filter(Boolean),
   ] as string[]

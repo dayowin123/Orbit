@@ -5,10 +5,18 @@
 // nothing. This directive keeps the compiler away from this file.
 import React from 'react'
 import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget'
-import type { FlexWidgetStyle } from 'react-native-android-widget'
+import type { FlexWidgetStyle, TextWidgetStyle } from 'react-native-android-widget'
 import type { WidgetSnapshot } from '@/services/storage'
 import { ORBIT_LOGO_SVG, progressSvg, sparklineSvg } from '@/lib/widget-svg'
-import { chartWidthFor, widgetLayout } from '@/lib/widget-layout'
+import {
+  chartWidthFor,
+  coinsForLayout,
+  rotationIndex,
+  SMALL_ROTATION,
+  WidgetCoinRow,
+  widgetLayout,
+  widgetSymbol,
+} from '@/lib/widget-layout'
 
 // Solid colours only: no transparency, so the widget is visible on any wallpaper or launcher.
 const BG = '#0B0C0E'
@@ -27,7 +35,7 @@ const REGULAR = 'Inter_400Regular'
 const MEDIUM = 'Inter_500Medium'
 const SEMIBOLD = 'Inter_600SemiBold'
 
-const CHART_H = 50
+const MINI_CHART_H = 14
 
 function time(ms: number) {
   if (!ms) return ''
@@ -35,13 +43,80 @@ function time(ms: number) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+/** The snapshot's coin rows; a snapshot from an older build only has SKR (skr*), if that. */
+function rowsOf(s: WidgetSnapshot | null): WidgetCoinRow[] {
+  if (s?.coins?.length) return s.coins
+  const legacyCoin = (s as { coinId?: string } | null)?.coinId
+  if (!s || (legacyCoin !== undefined && legacyCoin !== 'seeker')) return []
+  return [{ id: 'seeker', symbol: 'SKR', price: s.skrPrice, change: s.skrChange }]
+}
+
+function changeParts(change: number | null | undefined) {
+  const has = typeof change === 'number' && Number.isFinite(change)
+  const up = !has || (change as number) >= 0
+  return {
+    has,
+    up,
+    text: has ? `${up ? '▲' : '▼'} ${Math.abs(change as number).toFixed(2)}%` : '24h —',
+    color: has ? (up ? GREEN : RED) : MUTED,
+    bg: has ? (up ? GREEN_BG : RED_BG) : PANEL,
+  }
+}
+
+function ChangeBadge({ change, size = 10 }: { change: number | null | undefined; size?: number }) {
+  const c = changeParts(change)
+  return (
+    <TextWidget
+      text={` ${c.text} `}
+      style={{
+        fontSize: size,
+        color: c.color as TextWidgetStyle['color'],
+        backgroundColor: c.bg as FlexWidgetStyle['backgroundColor'],
+        borderRadius: 6,
+        paddingHorizontal: 4,
+        paddingVertical: 1,
+        fontFamily: MEDIUM,
+      }}
+    />
+  )
+}
+
+/** One compact coin line: symbol, price, optional 7-day mini chart, 24h change. */
+function CoinLine({ row, chart, chartW }: { row: WidgetCoinRow; chart?: number[] | null; chartW?: number }) {
+  const c = changeParts(row.change)
+  return (
+    <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
+      <TextWidget
+        text={row.symbol}
+        style={{ width: 34, fontSize: 11, color: MUTED, fontFamily: MEDIUM }}
+        maxLines={1}
+      />
+      <FlexWidget style={{ flex: 1 }}>
+        <TextWidget
+          text={row.price ?? '—'}
+          style={{ fontSize: 12, color: TEXT, fontFamily: SEMIBOLD }}
+          maxLines={1}
+          truncate="END"
+        />
+      </FlexWidget>
+      {chartW && chart && chart.length >= 2 ? (
+        <SvgWidget
+          svg={sparklineSvg(chart, chartW, MINI_CHART_H, c.has ? c.color : ACCENT)}
+          style={{ width: chartW, height: MINI_CHART_H, marginRight: 4 }}
+        />
+      ) : null}
+      <ChangeBadge change={row.change} size={9} />
+    </FlexWidget>
+  )
+}
+
 /**
  * Home-screen widget, resizable from 2x1 up. The launcher's size picks the layout:
- *  - small:  the coin's price and 24h change
- *  - medium: adds its 7-day CoinGecko chart
- *  - large:  adds the wallet balance and the user's Circle (each can be switched off in Settings)
- * The coin is chosen in Settings > Home screen (SKR by default). Data comes from a cached snapshot
- * so drawing never waits on the network.
+ *  - small:  one coin at a time (SKR, SOL, BTC, ETH, the next one on each update) with dots showing which
+ *  - medium: SKR, SOL and BTC with price and 24h change, and SKR's 7-day mini chart when it fits
+ *  - large:  SKR, SOL, BTC, ETH and JUP, plus the wallet balance and Circle tiles (each can be switched
+ *            off in Settings > Home screen)
+ * Data comes from a cached snapshot so drawing never waits on the network.
  */
 export function OrbitWidget({
   snapshot,
@@ -55,28 +130,9 @@ export function OrbitWidget({
   'use no memo'
   const s = snapshot
   const layout = widgetLayout(width ?? 0, height ?? 0)
-  const symbol = s?.coinSymbol ?? 'SKR'
-  const coinName = s?.coinName ?? 'Seeker'
-  const test = s?.network === 'devnet'
-  const change = s?.skrChange
-  const hasChange = typeof change === 'number' && Number.isFinite(change)
-  const up = !hasChange || (change as number) >= 0
-  const chartColor = hasChange ? (up ? GREEN : RED) : ACCENT
-  const changeText = hasChange ? `${up ? '▲' : '▼'} ${Math.abs(change as number).toFixed(2)}%` : '24h —'
-  const changeBadge = (
-    <TextWidget
-      text={` ${changeText} `}
-      style={{
-        fontSize: 10,
-        color: hasChange ? (up ? GREEN : RED) : MUTED,
-        backgroundColor: hasChange ? (up ? GREEN_BG : RED_BG) : PANEL,
-        borderRadius: 6,
-        paddingHorizontal: 4,
-        paddingVertical: 1,
-        fontFamily: MEDIUM,
-      }}
-    />
-  )
+  const all = rowsOf(s)
+  const rowFor = (id: string): WidgetCoinRow =>
+    all.find((r) => r.id === id) ?? { id, symbol: widgetSymbol(id), price: null, change: null }
   const frame: FlexWidgetStyle = {
     height: 'match_parent',
     width: 'match_parent',
@@ -86,7 +142,9 @@ export function OrbitWidget({
   }
 
   if (layout === 'small') {
-    // 2x1: logo + symbol, price, change. Everything on one or two short lines.
+    // 2x1: one rotating coin. Logo + symbol + position dots, then price and change.
+    const index = rotationIndex(s?.rotation)
+    const row = rowFor(coinsForLayout('small', index)[0])
     return (
       <FlexWidget
         clickAction="OPEN_APP"
@@ -95,55 +153,41 @@ export function OrbitWidget({
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
           <SvgWidget svg={ORBIT_LOGO_SVG} style={{ width: 14, height: 14 }} />
           <TextWidget
-            text={` ${symbol}${test ? ' · TEST' : ''}`}
-            style={{ fontSize: 10, color: test ? AMBER : MUTED, fontFamily: MEDIUM }}
+            text={` ${row.symbol}  `}
+            style={{ fontSize: 10, color: TEXT, fontFamily: SEMIBOLD }}
+            maxLines={1}
+          />
+          <TextWidget
+            text={SMALL_ROTATION.map((_, i) => (i === index ? '●' : '○')).join('')}
+            style={{ fontSize: 6, color: MUTED, fontFamily: REGULAR, letterSpacing: 0.2 }}
             maxLines={1}
           />
         </FlexWidget>
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
           <TextWidget
-            text={`${s?.skrPrice ?? '—'} `}
+            text={`${row.price ?? '—'} `}
             style={{ fontSize: 16, color: TEXT, fontFamily: SEMIBOLD }}
             maxLines={1}
             truncate="END"
           />
-          {changeBadge}
+          <ChangeBadge change={row.change} />
         </FlexWidget>
       </FlexWidget>
     )
   }
 
-  const chartW = chartWidthFor(width ?? 0, layout)
   const header = (
     <FlexWidget
       style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: 'match_parent' }}
     >
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <SvgWidget svg={ORBIT_LOGO_SVG} style={{ width: 20, height: 20 }} />
-        <TextWidget text="  Orbit" style={{ fontSize: 13, color: TEXT, fontFamily: SEMIBOLD }} />
+        <SvgWidget svg={ORBIT_LOGO_SVG} style={{ width: 18, height: 18 }} />
+        <TextWidget text="  Orbit" style={{ fontSize: 12, color: TEXT, fontFamily: SEMIBOLD }} />
       </FlexWidget>
       <TextWidget
-        text={
-          test ? 'Test network' : s?.genesis ? 'Seeker Genesis' : s?.updatedAt ? `Updated ${time(s.updatedAt)}` : ' '
-        }
-        style={{ fontSize: 10, color: test || s?.genesis ? AMBER : MUTED, fontFamily: MEDIUM }}
+        text={s?.genesis ? 'Seeker Genesis' : s?.updatedAt ? `Updated ${time(s.updatedAt)}` : ' '}
+        style={{ fontSize: 9, color: s?.genesis ? AMBER : MUTED, fontFamily: MEDIUM }}
       />
-    </FlexWidget>
-  )
-  const price = (
-    <FlexWidget style={{ flexDirection: 'column' }}>
-      <TextWidget text={`${symbol} · ${coinName}`} style={{ fontSize: 10, color: MUTED, fontFamily: MEDIUM }} />
-      <TextWidget text={s?.skrPrice ?? '—'} style={{ fontSize: 22, color: TEXT, fontFamily: SEMIBOLD }} maxLines={1} />
-      {changeBadge}
-    </FlexWidget>
-  )
-  const chart = (
-    <FlexWidget style={{ flexDirection: 'column', alignItems: 'flex-end' }}>
-      <SvgWidget
-        svg={sparklineSvg(s?.skrChart ?? [], chartW, CHART_H, chartColor)}
-        style={{ width: chartW, height: CHART_H }}
-      />
-      <TextWidget text="7D" style={{ fontSize: 9, color: MUTED, fontFamily: REGULAR }} />
     </FlexWidget>
   )
   const attribution = (
@@ -154,13 +198,26 @@ export function OrbitWidget({
       style={{ fontSize: 9, color: MUTED, fontFamily: REGULAR }}
     />
   )
+  const chartW = chartWidthFor(width ?? 0, layout)
+  const list = (
+    <FlexWidget style={{ flexDirection: 'column', width: 'match_parent' }}>
+      {coinsForLayout(layout).map((id, i) => (
+        <FlexWidget key={id} style={{ width: 'match_parent', marginTop: i ? 2 : 0 }}>
+          <CoinLine
+            row={rowFor(id)}
+            chart={id === 'seeker' ? s?.skrChart : null}
+            chartW={id === 'seeker' ? chartW : 0}
+          />
+        </FlexWidget>
+      ))}
+    </FlexWidget>
+  )
 
   if (layout === 'medium') {
     return (
-      <FlexWidget clickAction="OPEN_APP" style={{ ...frame, padding: 14, justifyContent: 'space-between' }}>
+      <FlexWidget clickAction="OPEN_APP" style={{ ...frame, padding: 12, justifyContent: 'space-between' }}>
         {header}
-        {price}
-        {chart}
+        {list}
         {attribution}
       </FlexWidget>
     )
@@ -169,16 +226,11 @@ export function OrbitWidget({
   const showBalance = s?.showBalance !== false
   const showCircle = s?.showCircle !== false
   return (
-    <FlexWidget clickAction="OPEN_APP" style={{ ...frame, padding: 14, justifyContent: 'space-between' }}>
+    <FlexWidget clickAction="OPEN_APP" style={{ ...frame, padding: 12, justifyContent: 'space-between' }}>
       {header}
 
-      {/* Price + 7-day chart */}
-      <FlexWidget
-        style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: 'match_parent' }}
-      >
-        {price}
-        {chart}
-      </FlexWidget>
+      {/* SKR, SOL, BTC, ETH, JUP */}
+      {list}
 
       {/* Balance + Circle tiles (each optional) */}
       {showBalance || showCircle ? (
@@ -190,14 +242,14 @@ export function OrbitWidget({
                 flexDirection: 'column',
                 backgroundColor: PANEL,
                 borderRadius: 12,
-                padding: 8,
+                padding: 6,
                 marginRight: showCircle ? 6 : 0,
               }}
             >
               <TextWidget text="BALANCE" style={{ fontSize: 9, color: MUTED, fontFamily: MEDIUM }} />
               <TextWidget
                 text={s?.walletValue ?? 'Connect wallet'}
-                style={{ fontSize: 15, color: TEXT, fontFamily: SEMIBOLD }}
+                style={{ fontSize: 13, color: TEXT, fontFamily: SEMIBOLD }}
                 maxLines={1}
                 truncate="END"
               />
@@ -211,7 +263,7 @@ export function OrbitWidget({
           ) : null}
           {showCircle ? (
             <FlexWidget
-              style={{ flex: 1, flexDirection: 'column', backgroundColor: PANEL, borderRadius: 12, padding: 8 }}
+              style={{ flex: 1, flexDirection: 'column', backgroundColor: PANEL, borderRadius: 12, padding: 6 }}
             >
               <TextWidget
                 text={s?.circleName ? `CIRCLE · ${s.circleName.toUpperCase()}` : 'CIRCLE'}

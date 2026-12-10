@@ -1,7 +1,6 @@
 import * as Clipboard from 'expo-clipboard'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, View } from 'react-native'
-import { useState } from 'react'
+import { Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import {
@@ -27,9 +26,6 @@ import { colors, space } from '@/constants/theme'
 import { useGenesis, useMarketChart, usePortfolio, useWalletAddress } from '@/services/hooks'
 import { PricedHolding } from '@/services/portfolio'
 import { resetWalletConnection } from '@/services/wallet'
-import { requestTestSol } from '@/services/solana'
-import { useSettings } from '@/components/settings-provider'
-import { DEVNET_FAUCET_URL } from '@/lib/config'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { seriesValues } from '@/lib/sparkline'
 import { shortAddress } from '@/lib/address'
@@ -61,57 +57,12 @@ function HoldingRow({ h, onPress }: { h: PricedHolding; onPress?: () => void }) 
   )
 }
 
-/** True for the public devnet faucet's "slow down" answers (429 / airdrop limit). */
-function isRateLimit(e: unknown) {
-  const m = e instanceof Error ? e.message : String(e)
-  return /429|rate|limit|too many|faucet has run dry|airdrop/i.test(m)
-}
-
-/**
- * Test network only: asks the devnet RPC for 1 free SOL, waits for it to confirm and refreshes the
- * balance. The public faucet is rate limited, so a refusal offers faucet.solana.com instead.
- */
-function TestSolButton({ address, onDone }: { address: string; onDone: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      await requestTestSol(address, 1)
-      onDone()
-      Alert.alert('1 test SOL added', 'It is devnet SOL for trying Orbit. It has no real value.')
-    } catch (e) {
-      Alert.alert(
-        'No test SOL right now',
-        isRateLimit(e)
-          ? 'The free devnet faucet is busy or you hit its daily limit. Try again later, or get test SOL on the web faucet.'
-          : `The devnet faucet did not answer (${e instanceof Error ? e.message : String(e)}). You can use the web faucet instead.`,
-        [
-          { text: 'OK', style: 'cancel' },
-          { text: 'Open faucet', onPress: () => Linking.openURL(DEVNET_FAUCET_URL) },
-        ],
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <View style={{ gap: space.xs, marginTop: space.sm }}>
-      <Button title="Get free test SOL" icon="droplet" variant="secondary" loading={busy} onPress={run} />
-      <Muted style={{ fontSize: 12, textAlign: 'center' }} onPress={() => Linking.openURL(DEVNET_FAUCET_URL)}>
-        Or use faucet.solana.com
-      </Muted>
-    </View>
-  )
-}
-
 export default function WalletScreen() {
   const address = useWalletAddress()
   const { disconnect } = useMobileWallet()
   const portfolio = usePortfolio()
   const genesis = useGenesis()
   const router = useRouter()
-  const { settings } = useSettings()
-  const test = settings.network === 'devnet'
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -160,7 +111,6 @@ export default function WalletScreen() {
                   </Text>
                 </Row>
               ) : null}
-              {test ? <TestSolButton address={address} onDone={() => portfolio.refetch()} /> : null}
             </Card>
             <View style={{ gap: space.sm }}>
               <SectionHeader title="Holdings" action="All prices" onAction={() => router.push('/prices')} />

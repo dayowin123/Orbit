@@ -5,7 +5,7 @@ import { loadPortfolio } from '@/services/portfolio'
 import { checkGenesis, fetchCirclePayments } from '@/services/solana'
 import {
   loadCircles,
-  loadSettingsHeadless,
+  loadSettings,
   loadSnapshot,
   loadWalletAddress,
   saveSnapshot,
@@ -14,10 +14,10 @@ import {
 import { CoinGeckoClient } from '@/services/coingecko'
 import { currentRound, nextCircleEvent, potUsd } from '@/lib/circle/rounds'
 import { potSummary } from '@/lib/circle/ledger'
-import { Circle, circlesOn } from '@/lib/circle/types'
-import { changeLabel, formatUsd, SimplePrice, usd24hChange, usdPrice } from '@/lib/pricing'
+import { Circle } from '@/lib/circle/types'
+import { changeLabel, formatUsd, SimplePrice } from '@/lib/pricing'
 import { coingeckoIdsFor } from '@/lib/tokens'
-import { widgetCoinOf } from '@/lib/settings'
+import { coinRowsFrom, nextRotation, simplePriceFrom, WIDGET_COINS } from '@/lib/widget-layout'
 import { downsample } from '@/lib/widget-svg'
 
 export const WIDGET_NAME = 'OrbitWidget'
@@ -59,16 +59,12 @@ export async function circleTile(circle: Circle, prices: SimplePrice) {
 
 /** Gathers fresh values into a snapshot. Every step is best-effort; old values are kept on failure. */
 export async function buildSnapshot(): Promise<WidgetSnapshot> {
-  const [settings, address, allCircles, prev] = await Promise.all([
-    loadSettingsHeadless(),
+  const [settings, address, circles, prev] = await Promise.all([
+    loadSettings(),
     loadWalletAddress(),
     loadCircles(),
     loadSnapshot(),
   ])
-  const network = settings.network
-  // Only the Circles of the network Orbit is on (Main or Test).
-  const circles = circlesOn(allCircles, network)
-  const coin = widgetCoinOf(settings.widgetCoin)
   const snap: WidgetSnapshot = prev ?? {
     updatedAt: 0,
     walletValue: null,
@@ -78,48 +74,42 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
     potValue: null,
     genesis: false,
   }
-  // A different coin (or the old SKR-only snapshot): never show the previous coin's numbers.
-  if ((snap.coinId ?? 'seeker') !== coin.id) {
+  // Snapshots from the build with a coin picker may hold another coin's price and chart under skr*.
+  const old = snap as WidgetSnapshot & { coinId?: string; coinSymbol?: string; coinName?: string; network?: string }
+  if (old.coinId !== undefined && old.coinId !== 'seeker') {
     snap.skrPrice = null
     snap.skrChange = null
     snap.skrChart = null
   }
-  // Switched network: the old balance and Circle belong to the other one.
-  if ((snap.network ?? 'mainnet') !== network) {
-    snap.walletValue = null
-    snap.walletChange = null
-    snap.walletUp = null
-    snap.nextEvent = null
-    snap.potValue = null
-    snap.circleName = null
-    snap.circleLine = null
-    snap.circleProgress = null
-  }
-  snap.coinId = coin.id
-  snap.coinSymbol = coin.symbol
-  snap.coinName = coin.name
+  delete old.coinId
+  delete old.coinSymbol
+  delete old.coinName
+  delete old.network
   snap.showBalance = settings.widgetShowBalance
   snap.showCircle = settings.widgetShowCircle
-  snap.network = network
+  // The small widget shows the next coin of SKR, SOL, BTC, ETH on every update.
+  snap.rotation = nextRotation(prev?.rotation)
   const cg = new CoinGeckoClient(settings.proxyUrl)
   let prices: SimplePrice = {}
   try {
-    prices = await cg.simplePrice([...new Set([coin.id, ...coingeckoIdsFor(network)])])
-    const p = usdPrice(prices, coin.id)
-    if (p !== null) snap.skrPrice = formatUsd(p)
-    snap.skrChange = usd24hChange(prices, coin.id)
-  } catch {}
-  try {
-    const chart = await cg.marketChart(coin.id, 7)
+    // One request for every widget coin (price, 24h change, SKR's 7-day line) and the payable
+    // tokens the Circle tile prices payments with, so the widget stays well inside rate limits.
+    const rows = await cg.markets([...WIDGET_COINS.map((c) => c.id), ...coingeckoIdsFor()])
+    prices = simplePriceFrom(rows) as SimplePrice
+    snap.coins = coinRowsFrom(rows, snap.coins, formatUsd)
+    const skr = snap.coins.find((c) => c.id === 'seeker')
+    snap.skrPrice = skr?.price ?? snap.skrPrice
+    snap.skrChange = skr?.change ?? snap.skrChange
+    const line = rows.find((r) => r.id === 'seeker')?.sparkline_in_7d?.price ?? []
     const pts = downsample(
-      chart.prices.map((p) => p[1]),
+      line.filter((v) => typeof v === 'number' && Number.isFinite(v)),
       48,
     )
     if (pts.length >= 2) snap.skrChart = pts
   } catch {}
   if (address) {
     try {
-      const pf = await loadPortfolio(address, settings.proxyUrl, network)
+      const pf = await loadPortfolio(address, settings.proxyUrl)
       snap.walletValue = formatUsd(pf.totalUsd)
       snap.walletChange = pf.totalUsd > 0 ? changeLabel(pf.change24hUsd, pf.change24hPct) : null
       snap.walletUp = pf.change24hUsd >= 0

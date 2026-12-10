@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Circle } from '@/lib/circle/types'
-import { DEFAULT_NETWORK, DEFAULT_PROXY_URL, setActiveNetwork } from '@/lib/config'
-import { DEFAULT_WIDGET_COIN, migrateCircles, migrateSettings, Settings } from '@/lib/settings'
+import { DEFAULT_PROXY_URL } from '@/lib/config'
+import { migrateCircles, migrateSettings, Settings } from '@/lib/settings'
+import type { WidgetCoinRow } from '@/lib/widget-layout'
 import { ChatMessage, HISTORY_KEPT } from '@/lib/ai'
 import { MAX_ALERTS, PriceAlert } from '@/lib/alerts'
 
@@ -27,8 +28,6 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '',
   avatarId: null,
   namePrompted: false,
-  network: DEFAULT_NETWORK,
-  widgetCoin: DEFAULT_WIDGET_COIN,
   widgetShowBalance: true,
   widgetShowCircle: true,
 }
@@ -43,20 +42,9 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
 }
 const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value))
 
-/** The mainnet-only build dropped `network` on save, so its settings load as Main. */
+/** Older builds stored `network` and `widgetCoin` keys; migrateSettings drops them (Orbit is mainnet-only). */
 export const loadSettings = async (): Promise<Settings> =>
   migrateSettings(await readJson<unknown>(K.settings, {}), DEFAULT_SETTINGS)
-
-/**
- * For headless entry points (widget, background task) that may run without the app open: loads
- * settings and points RPC reads and the token list at the saved network. Inside the app the
- * settings provider owns the active network instead.
- */
-export async function loadSettingsHeadless(): Promise<Settings> {
-  const s = await loadSettings()
-  setActiveNetwork(s.network)
-  return s
-}
 export const saveSettings = (s: Settings) => writeJson(K.settings, s)
 
 export const loadCircles = async (): Promise<Circle[]> => migrateCircles(await readJson<unknown>(K.circles, []))
@@ -93,7 +81,7 @@ export const saveSeenPayments = (sigs: string[]) => writeJson(K.seen, sigs.slice
 export interface WidgetSnapshot {
   updatedAt: number
   walletValue: string | null
-  /** Price of the widget's coin (named skr* because SKR was the only coin before it was customizable). */
+  /** SKR price and 24h change (kept for snapshots written by older builds; `coins` has every coin). */
   skrPrice: string | null
   skrChange: number | null
   nextEvent: string | null
@@ -103,17 +91,15 @@ export interface WidgetSnapshot {
   /** e.g. "+$1.20 (+0.80%) 24h" from CoinGecko 24h changes of the wallet's holdings. */
   walletChange?: string | null
   walletUp?: boolean | null
-  /** The coin's 7-day USD prices from CoinGecko, downsampled for the widget chart. */
+  /** SKR 7-day USD prices from CoinGecko, downsampled for the medium widget's mini chart. */
   skrChart?: number[] | null
-  /** Which coin the price is for (Settings > Home screen). Missing = SKR. */
-  coinId?: string
-  coinSymbol?: string
-  coinName?: string
+  /** Every widget coin (SKR, SOL, BTC, ETH, JUP) with price and 24h change, from one /coins/markets call. */
+  coins?: WidgetCoinRow[]
+  /** Which coin the small widget shows (index into SMALL_ROTATION); moves on by one each update. */
+  rotation?: number
   /** Large layout tiles the user switched on (Settings > Home screen). Missing = on. */
   showBalance?: boolean
   showCircle?: boolean
-  /** 'devnet' when Orbit is on the Test network (the widget says so). */
-  network?: 'mainnet' | 'devnet'
   /** Circle tile: name, "$40 of $60 collected", progress 0..1. */
   circleName?: string | null
   circleLine?: string | null

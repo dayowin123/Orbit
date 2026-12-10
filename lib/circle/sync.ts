@@ -5,7 +5,7 @@
  *  - members see each other's names and avatars instead of bare addresses.
  * Payments stay on chain; this only shares who is in the Circle.
  */
-import { Circle, circleNetwork } from './types'
+import { Circle, isRetiredTestCircleId } from './types'
 
 export interface MemberProfile {
   name: string
@@ -61,6 +61,8 @@ export function parseSynced(raw: unknown): SyncedCircle | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (!isCircle(r.circle)) return null
+  // Test network Circles from the retired devnet build are not shown on mainnet.
+  if (isRetiredTestCircleId((r.circle as Circle).id)) return null
   const profiles: Record<string, MemberProfile> = {}
   for (const [a, p] of Object.entries((r.profiles as Record<string, any>) ?? {})) {
     if (!p || typeof p !== 'object') continue
@@ -80,8 +82,7 @@ export function parseSynced(raw: unknown): SyncedCircle | null {
         }))
     : []
   return {
-    // The server stores every Circle as mainnet; the id says whether it is a Test Circle.
-    circle: { ...(r.circle as Circle), network: circleNetwork(r.circle as Circle) },
+    circle: { ...(r.circle as Circle), network: 'mainnet' },
     host: typeof r.host === 'string' ? r.host : (r.circle as Circle).members[0],
     version: Number(r.version) || 0,
     updatedAt: Number(r.updatedAt) || 0,

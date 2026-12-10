@@ -101,7 +101,7 @@
             {
               "name": "OrbitWidget",
               "label": "Orbit",
-              "description": "Price and 7-day chart of SKR (or a coin you pick), wallet balance and your Circle. Resizes from 2x1.",
+              "description": "SKR, SOL, BTC, ETH and JUP prices, wallet balance and your Circle. Resizes from 2x1.",
               "minWidth": "110dp",
               "minHeight": "40dp",
               "targetCellWidth": 2,

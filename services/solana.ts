@@ -19,35 +19,27 @@ import { createMemoInstruction } from '@solana/spl-memo'
 import { Circle } from '@/lib/circle/types'
 import { currentRound, recipientForRound } from '@/lib/circle/rounds'
 import { CirclePayment, filterSignaturesByMemo, MinimalParsedTx, parseCirclePayments } from '@/lib/chain/payments'
-import { getActiveNetwork, networkConfig, NetworkId, SKR_MINT } from '@/lib/config'
+import { RPC_FALLBACK_URL, RPC_URL, SKR_MINT } from '@/lib/config'
 import { findGenesisMints } from '@/lib/genesis'
 import { makeRpcFetch } from '@/lib/rpc'
 
 /**
- * Connection options shared by Orbit's reads and the wallet provider, per network: mainnet RPC with
- * a keyless fallback on 429/403/5xx, devnet on the public devnet endpoint. web3.js's own 429 retry
- * is turned off so a rate limit moves straight to the fallback instead of sleeping on the same endpoint.
+ * Connection options shared by Orbit's reads and the wallet provider: mainnet RPC with a keyless
+ * fallback on 429/403/5xx. web3.js's own 429 retry is turned off so a rate limit moves straight to
+ * the fallback instead of sleeping on the same endpoint.
  */
-const configs: Partial<Record<NetworkId, ConnectionConfigFor>> = {}
-type ConnectionConfigFor = { commitment: 'confirmed'; disableRetryOnRateLimit: boolean; fetch: typeof fetch }
-
-export function connectionConfig(network: NetworkId = getActiveNetwork()): ConnectionConfigFor {
-  return (configs[network] ??= {
-    commitment: 'confirmed' as const,
-    disableRetryOnRateLimit: true,
-    fetch: makeRpcFetch(networkConfig(network).rpcUrls, (url: string, init?: any) =>
-      fetch(url, init),
-    ) as unknown as typeof fetch,
-  })
+export const CONNECTION_CONFIG = {
+  commitment: 'confirmed' as const,
+  disableRetryOnRateLimit: true,
+  fetch: makeRpcFetch([RPC_URL, RPC_FALLBACK_URL], (url: string, init?: any) =>
+    fetch(url, init),
+  ) as unknown as typeof fetch,
 }
 
-/** Mainnet options (kept for older call sites). */
-export const CONNECTION_CONFIG = connectionConfig('mainnet')
-
-const connections: Partial<Record<NetworkId, Connection>> = {}
-/** Read connection for a network (defaults to the one Orbit is on). */
-export function getConnection(network: NetworkId = getActiveNetwork()): Connection {
-  return (connections[network] ??= new Connection(networkConfig(network).rpcUrls[0], connectionConfig(network)))
+let connection: Connection | null = null
+/** Mainnet connection (Orbit is mainnet-only; the argument is kept for older call sites). */
+export function getConnection(_network: 'mainnet' = 'mainnet'): Connection {
+  return (connection ??= new Connection(RPC_URL, CONNECTION_CONFIG))
 }
 
 /**
@@ -113,9 +105,9 @@ export async function getHoldings(conn: Connection, owner: string) {
   return { sol: lamports / LAMPORTS_PER_SOL, tokens }
 }
 
-/** SGT check on mainnet (the token only exists there): parse each held Token-2022 mint and test its extensions. */
+/** SGT check on mainnet: parse each held Token-2022 mint and test its extensions. */
 export async function checkGenesis(owner: string): Promise<string[]> {
-  const conn = getConnection('mainnet')
+  const conn = getConnection()
   const res = await conn.getParsedTokenAccountsByOwner(new PublicKey(owner), { programId: T22 })
   const held = res.value
     .map((a) => (a.account.data as ParsedAccountData).parsed?.info)
@@ -209,7 +201,7 @@ export async function buildTransfer(
  * those whose memo names this Circle, fetch them parsed and validate the transfer.
  */
 export async function fetchCirclePayments(circle: Circle): Promise<CirclePayment[]> {
-  const conn = getConnection(circle.network)
+  const conn = getConnection()
   // All registry tokens are owned by the classic SPL Token program (verified, see docs/TOKENS.md).
   const ataOf = (owner: string, mint: string) => ataFor(owner, mint, TKN)
   const info = currentRound(circle)
@@ -228,17 +220,6 @@ export async function fetchCirclePayments(circle: Circle): Promise<CirclePayment
     txs.push(...(batch as unknown as (MinimalParsedTx | null)[]))
   }
   return parseCirclePayments(txs, circle, ataOf)
-}
-
-/** Test network only: 1 free devnet SOL from the public faucet RPC, confirmed before returning. */
-export async function requestTestSol(owner: string, sol = 1): Promise<string> {
-  if (getActiveNetwork() !== 'devnet') throw new Error('Free test SOL is only available on the Test network')
-  const conn = getConnection('devnet')
-  const signature = await conn.requestAirdrop(new PublicKey(owner), Math.round(sol * LAMPORTS_PER_SOL))
-  const { lastValidBlockHeight } = await conn.getLatestBlockhash()
-  const state = await waitForSignature(conn, signature, lastValidBlockHeight, 60_000)
-  if (state === 'failed' || state === 'expired') throw new Error('The airdrop did not land. Try again in a minute.')
-  return signature
 }
 
 export { SKR_MINT }

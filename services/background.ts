@@ -2,14 +2,7 @@ import * as BackgroundTask from 'expo-background-task'
 import * as TaskManager from 'expo-task-manager'
 import { fetchCirclePayments } from './solana'
 import { notifyNow } from './notifications'
-import {
-  loadCircles,
-  loadLabels,
-  loadSeenPayments,
-  loadSettingsHeadless,
-  loadWalletAddress,
-  saveSeenPayments,
-} from './storage'
+import { loadCircles, loadLabels, loadSeenPayments, loadWalletAddress, saveSeenPayments } from './storage'
 import { refreshWidget } from '@/widget/update'
 import { checkAlerts } from './alerts'
 import { syncCircles } from './circle-sync'
@@ -25,8 +18,6 @@ export const BACKGROUND_TASK = 'orbit-circle-watch'
  */
 TaskManager.defineTask(BACKGROUND_TASK, async () => {
   try {
-    // May run without the app open: follow the saved network (Main or Test).
-    await loadSettingsHeadless()
     // New Circles this wallet was added to, and members who joined, become notifications.
     await syncCircles(await loadWalletAddress()).catch(() => 0)
     await checkNewPayments().catch(() => 0)

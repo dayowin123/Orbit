@@ -124,8 +124,6 @@ export interface ContextInput {
   alerts?: { symbol: string; condition: string; value: number }[]
   settings?: { notifications: boolean; voiceReplies: boolean; avatarId?: number | null }
   genesis?: boolean | null
-  /** 'devnet' while Orbit is on the Test network. */
-  network?: 'mainnet' | 'devnet'
   prices?: Record<string, number | null>
   contacts?: string[]
   now?: Date
@@ -201,9 +199,8 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
       address: me ? short(me) : null,
       seekerGenesisToken: i.genesis ?? null,
     },
-    network:
-      i.network === 'devnet' ? 'solana-devnet (Test network: free test SOL, nothing has real value)' : 'solana-mainnet',
-    payableTokens: tokensFor(i.network ?? 'mainnet').map((t) => t.symbol),
+    network: 'solana-mainnet',
+    payableTokens: tokensFor().map((t) => t.symbol),
     walletValueUsd: typeof i.walletUsd === 'number' ? cents(i.walletUsd) : null,
     walletChange24hUsd: typeof i.walletChange24hUsd === 'number' ? cents(i.walletChange24hUsd) : null,
     balances: (i.holdings ?? [])

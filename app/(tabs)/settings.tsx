@@ -5,15 +5,13 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Linking, Switch, View } from 'react-native'
 import { Attribution, Button, Field, ListRow, ListSection, Muted, Row, Screen, ScreenHeader } from '@/components/ui'
-import { Icon } from '@/components/icon'
 import { Avatar } from '@/components/avatar'
 import { ConnectCard } from '@/components/connect-card'
 import { colors, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import { tokensFor } from '@/lib/tokens'
-import { DEFAULT_PROXY_URL, networkLabel, NetworkId } from '@/lib/config'
-import { Settings, WIDGET_COINS, widgetCoinOf } from '@/lib/settings'
-import { queryClient } from '@/components/app-providers'
+import { DEFAULT_PROXY_URL } from '@/lib/config'
+import { Settings } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
 import { checkNewPayments } from '@/services/background'
@@ -51,7 +49,6 @@ function SettingsBody() {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [testing, setTesting] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [showCoins, setShowCoins] = useState(false)
   const address = account?.publicKey.toBase58() ?? null
   const version = Constants.expoConfig?.version ?? '1.0.0'
   const customProxy = settings.proxyUrl.replace(/\/+$/, '') !== DEFAULT_PROXY_URL.replace(/\/+$/, '')
@@ -99,30 +96,6 @@ function SettingsBody() {
     refreshWidget().catch(() => {})
   }
 
-  const switchNetwork = () => {
-    const toTest = settings.network !== 'devnet'
-    const next: NetworkId = toTest ? 'devnet' : 'mainnet'
-    Alert.alert(
-      toTest ? 'Switch to the Test network?' : 'Switch to the Main network?',
-      toTest
-        ? 'Test uses Solana devnet and free test SOL. Turn on Testnet Mode in Phantom (Settings > Developer Settings) and pick Solana Devnet. Nothing on Test has real value. Circles you make on Test stay on Test; prediction rounds are Main only.'
-        : 'Main is Solana mainnet: real money. Turn Testnet Mode off in Phantom before you connect or pay.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: toTest ? 'Use Test' : 'Use Main',
-          onPress: async () => {
-            await update({ network: next })
-            // Balances, payments and prediction data of the other network must not linger.
-            for (const key of ['portfolio', 'payments', 'pred-rounds', 'genesis', 'quote'])
-              queryClient.removeQueries({ queryKey: [key] })
-            refreshWidget().catch(() => {})
-          },
-        },
-      ],
-    )
-  }
-
   const checkPayments = async () => {
     setChecking(true)
     const n = await checkNewPayments().catch(() => 0)
@@ -145,9 +118,7 @@ function SettingsBody() {
 
       <ListSection
         title="Wallet"
-        footer={`Solana ${settings.network === 'devnet' ? 'devnet (Test network, no real value)' : 'mainnet'}. Circles can be paid in ${tokensFor(
-          settings.network,
-        )
+        footer={`Solana mainnet. Circles can be paid in ${tokensFor()
           .map((t) => t.symbol)
           .join(', ')}.`}
       >
@@ -219,7 +190,7 @@ function SettingsBody() {
 
       <ListSection
         title="Home screen"
-        footer="Resize the widget from 2x1 to 4x3. Small shows the price, medium adds the 7-day chart, large adds the tiles below."
+        footer="Resize the widget from 2x1 to 4x3. Small rotates SKR, SOL, BTC and ETH, medium lists SKR, SOL and BTC, large adds ETH, JUP and the tiles below."
       >
         <ListRow
           icon="grid"
@@ -230,27 +201,6 @@ function SettingsBody() {
             )
           }
         />
-        <ListRow
-          icon="discover"
-          title="Coin"
-          value={widgetCoinOf(settings.widgetCoin).symbol}
-          onPress={() => setShowCoins((v) => !v)}
-          chevron
-        />
-        {showCoins
-          ? WIDGET_COINS.map((c) => (
-              <ListRow
-                key={c.id}
-                title={`${c.symbol} · ${c.name}`}
-                right={c.id === settings.widgetCoin ? <Icon name="check" size={18} color={colors.accent} /> : undefined}
-                onPress={() => {
-                  setShowCoins(false)
-                  setWidget({ widgetCoin: c.id })
-                }}
-                chevron={false}
-              />
-            ))
-          : null}
         <ListRow
           icon="wallet"
           title="Show balance"
@@ -271,22 +221,7 @@ function SettingsBody() {
         />
       </ListSection>
 
-      <ListSection
-        title="Advanced"
-        footer={
-          settings.network === 'devnet'
-            ? 'Test network: Solana devnet with free test SOL. Nothing here has real value.'
-            : undefined
-        }
-      >
-        <ListRow
-          icon="globe"
-          title="Network"
-          subtitle={settings.network === 'devnet' ? 'Solana devnet, free test SOL' : 'Solana mainnet, real money'}
-          value={networkLabel(settings.network)}
-          tint={settings.network === 'devnet' ? colors.amber : colors.accent}
-          onPress={switchNetwork}
-        />
+      <ListSection title="Advanced">
         <ListRow
           icon="server"
           title="Price data source"

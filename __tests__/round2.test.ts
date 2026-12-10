@@ -14,39 +14,43 @@ const DEFAULTS: Settings = {
   name: '',
   avatarId: null,
   namePrompted: false,
-  network: 'mainnet',
-  widgetCoin: 'seeker',
   widgetShowBalance: true,
   widgetShowCircle: true,
 }
 
-describe('networks', () => {
-  it('uses the mainnet chain id and keyless public RPCs by default', () => {
+describe('mainnet only', () => {
+  it('uses the mainnet chain id and keyless public RPCs', () => {
     expect(SOLANA_CHAIN).toBe('solana:mainnet')
     expect(RPC_URL).toBe('https://api.mainnet-beta.solana.com')
     expect(RPC_FALLBACK_URL).toBe('https://solana-rpc.publicnode.com')
   })
 
-  it('keeps the network setting and everything else', () => {
+  it('drops the old network and widget coin settings and keeps everything else', () => {
     const s = migrateSettings(
-      { network: 'devnet', proxyUrl: 'https://mine.dev', notifications: false, voiceReplies: false },
+      {
+        network: 'devnet',
+        widgetCoin: 'bitcoin',
+        proxyUrl: 'https://mine.dev',
+        notifications: false,
+        voiceReplies: false,
+        widgetShowBalance: false,
+      },
       DEFAULTS,
     )
     expect(s).toEqual({
       ...DEFAULTS,
-      network: 'devnet',
       proxyUrl: 'https://mine.dev',
       notifications: false,
       voiceReplies: false,
+      widgetShowBalance: false,
     })
-    // settings saved by the mainnet-only build (no network key) load as Main
-    expect(migrateSettings({ proxyUrl: 'https://mine.dev' }, DEFAULTS).network).toBe('mainnet')
-    expect(migrateSettings({ network: 'testnet' }, DEFAULTS).network).toBe('mainnet')
+    expect(s).not.toHaveProperty('network')
+    expect(s).not.toHaveProperty('widgetCoin')
     expect(migrateSettings(null, DEFAULTS)).toEqual(DEFAULTS)
     expect(migrateSettings('garbage', DEFAULTS)).toEqual(DEFAULTS)
   })
 
-  it('keeps old Circles (even ones once tagged devnet) on Main without touching their data', () => {
+  it('moves stored devnet Circles to mainnet without touching their data', () => {
     const old = [
       {
         id: 'abc123xyz0',
@@ -65,10 +69,11 @@ describe('networks', () => {
     expect(migrateCircles([null, 3, { id: 'x' }])).toHaveLength(1)
   })
 
-  it('lists the old wallet authorization keys to delete', () => {
+  it('lists the old wallet authorization keys to delete, never the current mainnet key', () => {
     expect(LEGACY_WALLET_KEYS).toEqual(
-      expect.arrayContaining(['orbit.mwa.auth.devnet.v1', 'orbit.mwa.auth.mainnet.v1']),
+      expect.arrayContaining(['orbit.mwa.auth.devnet.v1', 'orbit.mwa.auth.mainnet.v1', 'orbit.mwa.auth.devnet.v2']),
     )
+    expect(LEGACY_WALLET_KEYS).not.toContain('orbit.mwa.auth.mainnet.v2')
   })
 })
 

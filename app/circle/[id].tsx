@@ -50,17 +50,16 @@ import { buildInviteUrl, buildShareUrl } from '@/lib/circle/invite'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { formatUnits } from '@/lib/quote'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { DEFAULT_PROXY_URL, explorerTxUrl, networkLabel } from '@/lib/config'
+import { DEFAULT_PROXY_URL, explorerTxUrl } from '@/lib/config'
 import { getPayToken, tokensFor } from '@/lib/tokens'
 
 export default function CircleScreen() {
   const { id, share } = useLocalSearchParams<{ id: string; share?: string }>()
   const router = useRouter()
-  const { circles, all, refresh } = useCircles()
+  const { circles, refresh } = useCircles()
   const { labels, refresh: refreshLabels } = useLabels()
   const me = useWalletAddress()
   const circle = circles.find((c) => c.id === id)
-  const elsewhere = !circle ? all.find((c) => c.id === id) : undefined
   const { meta, refresh: refreshMeta } = useCircleMeta()
   const shared = circle ? meta[circle.id] : undefined
   const [refreshing, setRefreshing] = useState(false)
@@ -87,14 +86,8 @@ export default function CircleScreen() {
   if (!circle) {
     return (
       <Screen>
-        <H2>
-          {elsewhere ? `${elsewhere.name} is on the ${networkLabel(elsewhere.network)} network` : 'Circle not found'}
-        </H2>
-        <Muted>
-          {elsewhere
-            ? `Switch to ${networkLabel(elsewhere.network)} in Settings > Advanced > Network to open it.`
-            : 'It may have been removed from this phone. Scan the invite again to re-add it.'}
-        </Muted>
+        <H2>Circle not found</H2>
+        <Muted>It may have been removed from this phone. Scan the invite again to re-add it.</Muted>
       </Screen>
     )
   }
@@ -109,7 +102,6 @@ export default function CircleScreen() {
     address === me ? profile.avatar : (shared?.profiles[address]?.avatar ?? avatarForAddress(address))
   const iHost = !!me && (shared ? shared.host === me : circle.members[0] === me)
   const waiting = circle.members.length < 2
-  const test = circle.network === 'devnet'
 
   const refreshAll = async () => {
     setRefreshing(true)
@@ -196,13 +188,10 @@ export default function CircleScreen() {
     <Screen>
       {/* Header */}
       <View style={{ gap: space.xs }}>
-        <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
-          <H1 style={{ flexShrink: 1 }}>{circle.name}</H1>
-          {test ? <Pill label="Test" tint={colors.amber} /> : null}
-        </Row>
+        <H1>{circle.name}</H1>
         <Muted>
           {formatUsd(circle.amountUsd)} share · {cadenceLabel(circle.cadence)} · pay in{' '}
-          {tokensFor(circle.network)
+          {tokensFor()
             .map((t) => t.symbol)
             .join(', ')}
         </Muted>
@@ -311,7 +300,7 @@ export default function CircleScreen() {
                   <Pill label="Unpaid" tint={colors.muted} />
                 )
               }
-              onPress={p ? () => Linking.openURL(explorerTxUrl(p.signature, circle.network)) : undefined}
+              onPress={p ? () => Linking.openURL(explorerTxUrl(p.signature)) : undefined}
               chevron={false}
             />
           )
@@ -414,19 +403,8 @@ export default function CircleScreen() {
         })}
       </ListSection>
 
-      {/* Prediction rounds use the mainnet escrow */}
-      {test ? (
-        <ListSection title="Prediction rounds">
-          <ListRow
-            icon="info"
-            title="Available on Main network"
-            subtitle="Prediction rounds stake real USDC through the mainnet escrow."
-            tint={colors.muted}
-          />
-        </ListSection>
-      ) : (
-        <PredictionRounds circleId={circle.id} me={me} name={name} />
-      )}
+      {/* Prediction rounds (USDC stakes, mainnet escrow) */}
+      <PredictionRounds circleId={circle.id} me={me} name={name} />
 
       {/* Activity */}
       {shared?.activity.length ? (

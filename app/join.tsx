@@ -2,10 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { View } from 'react-native'
-import { Body, Button, Card, ErrorCard, ErrorText, H1, H2, Muted, Pill, Row, Screen } from '@/components/ui'
-import { useSettings } from '@/components/settings-provider'
-import { colors } from '@/constants/theme'
-import { networkLabel } from '@/lib/config'
+import { Body, Button, Card, ErrorCard, ErrorText, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { ConnectCard } from '@/components/connect-card'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
@@ -30,7 +27,6 @@ export default function JoinScreen() {
   const { labels } = useLabels()
   const profile = useProfile()
   const sign = useSignText()
-  const { settings } = useSettings()
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<{ title: string; message: string } | null>(null)
   const parsed = useMemo(() => {
@@ -61,8 +57,6 @@ export default function JoinScreen() {
   const c = live.data?.circle ?? parsed.circle
   const profiles = live.data?.profiles ?? {}
   const isMember = !!me && c.members.includes(me)
-  // A Circle only acts on its own network (Main or Test).
-  const otherNetwork = c.network !== settings.network
   const nameOf = (a: string) => (a === me ? 'You' : labels[a] || profiles[a]?.name || shortAddress(a))
   const avatarOf = (a: string) => (a === me ? profile.avatar : (profiles[a]?.avatar ?? avatarForAddress(a)))
   const done = async (id: string) => {
@@ -99,16 +93,7 @@ export default function JoinScreen() {
 
   return (
     <Screen>
-      <Row style={{ justifyContent: 'flex-start', gap: 8 }}>
-        <H1 style={{ flexShrink: 1 }}>{c.name}</H1>
-        {c.network === 'devnet' ? <Pill label="Test" tint={colors.amber} /> : null}
-      </Row>
-      {otherNetwork ? (
-        <ErrorCard
-          title={`This Circle is on the ${networkLabel(c.network)} network`}
-          message={`Orbit is on ${networkLabel(settings.network)}. Switch to ${networkLabel(c.network)} in Settings > Advanced > Network, then open the invite again.`}
-        />
-      ) : null}
+      <H1>{c.name}</H1>
       <Card>
         <Body>
           {formatUsd(c.amountUsd)} share {c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} · {c.members.length}{' '}
@@ -116,7 +101,7 @@ export default function JoinScreen() {
         </Body>
         <Muted>
           Pay in{' '}
-          {tokensFor(c.network)
+          {tokensFor()
             .map((t) => t.symbol)
             .join(', ')}{' '}
           at the live CoinGecko price.
@@ -161,12 +146,7 @@ export default function JoinScreen() {
             <Muted>You are already in this Circle.</Muted>
           )}
           {problem ? <ErrorCard title={problem.title} message={problem.message} /> : null}
-          <Button
-            title={isMember ? 'Open Circle' : 'Join Circle'}
-            loading={saving}
-            disabled={otherNetwork}
-            onPress={onJoin}
-          />
+          <Button title={isMember ? 'Open Circle' : 'Join Circle'} loading={saving} onPress={onJoin} />
         </View>
       )}
     </Screen>

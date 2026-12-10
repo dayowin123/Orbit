@@ -79,7 +79,7 @@ describe('invite encode/decode', () => {
     expect(c.amountUsd).toBe(15)
     expect(c.name).toBe('Old Circle')
     expect(c).not.toHaveProperty('mint')
-    // An invite from the old devnet-only builds has a plain id: it opens on Main, as before.
+    // Orbit is mainnet-only: an old devnet invite opens as a mainnet Circle
     expect(c.network).toBe('mainnet')
   })
 

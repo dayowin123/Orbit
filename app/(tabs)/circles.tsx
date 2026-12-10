@@ -71,10 +71,7 @@ function CircleCard({
         <Card style={{ gap: space.md, opacity: pressed ? 0.85 : 1 }}>
           <Row>
             <View style={{ flex: 1, gap: 2 }}>
-              <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
-                <H2 style={{ flexShrink: 1 }}>{circle.name}</H2>
-                {circle.network === 'devnet' ? <Pill label="Test" tint={colors.amber} /> : null}
-              </Row>
+              <H2 style={{ flexShrink: 1 }}>{circle.name}</H2>
               <Muted>
                 {formatUsd(circle.amountUsd)} · {cadenceLabel(circle.cadence)}
               </Muted>
@@ -132,7 +129,6 @@ export default function CirclesScreen() {
     a === me ? resolveAvatar(settings.avatarId, me) : (meta[circleId]?.profiles[a]?.avatar ?? avatarForAddress(a))
   const nameOf = (circleId: string, a: string) =>
     a === me ? 'You' : labels[a] || meta[circleId]?.profiles[a]?.name || shortAddress(a)
-  const test = settings.network === 'devnet'
 
   return (
     <Screen>
@@ -155,11 +151,9 @@ export default function CirclesScreen() {
           >
             <Icon name="circles" size={26} color={colors.accent} />
           </View>
-          <H2>{test ? 'No Test Circles yet' : 'No Circles yet'}</H2>
+          <H2>No Circles yet</H2>
           <Muted style={{ textAlign: 'center' }}>
-            {test
-              ? 'Circles you make on the Test network use free devnet tokens. Your Main Circles stay on Main.'
-              : 'Start one with friends or family and share the invite. Circles you are added to appear here by themselves.'}
+            Start one with friends or family and share the invite. Circles you are added to appear here by themselves.
           </Muted>
           <Button
             title="New Circle"

@@ -7,7 +7,7 @@ import { loadPortfolio } from './portfolio'
 import { checkGenesis, fetchCirclePayments } from './solana'
 import { loadCircles, loadLabels } from './storage'
 import { loadCircleMeta } from './circle-sync'
-import { Circle, circlesOn } from '@/lib/circle/types'
+import { Circle } from '@/lib/circle/types'
 import { SKR_COINGECKO_ID } from '@/lib/config'
 import { Point, rangeOf, RangeId } from '@/lib/chart'
 import { ConvertSide, priceRequest } from '@/lib/convert'
@@ -29,8 +29,8 @@ export function usePortfolio() {
   const address = useWalletAddress()
   const { settings } = useSettings()
   return useQuery({
-    queryKey: ['portfolio', address, settings.proxyUrl, settings.network],
-    queryFn: () => loadPortfolio(address!, settings.proxyUrl, settings.network),
+    queryKey: ['portfolio', address, settings.proxyUrl],
+    queryFn: () => loadPortfolio(address!, settings.proxyUrl),
     enabled: !!address,
     refetchInterval: 120_000,
   })
@@ -41,8 +41,8 @@ export function useMarket() {
   const { settings } = useSettings()
   const cg = useCoinGecko()
   return useQuery({
-    queryKey: ['market', settings.proxyUrl, settings.network],
-    queryFn: () => cg.simplePrice([...coingeckoIdsFor(settings.network), SKR_COINGECKO_ID]),
+    queryKey: ['market', settings.proxyUrl],
+    queryFn: () => cg.simplePrice([...coingeckoIdsFor(), SKR_COINGECKO_ID]),
     refetchInterval: 60_000,
   })
 }
@@ -215,9 +215,9 @@ export function useQuote(token: PayTokenSymbol | null, usd: number | null) {
   const { settings } = useSettings()
   const cg = useCoinGecko()
   const q = useQuery<Quote>({
-    queryKey: ['quote', settings.proxyUrl, settings.network, token, usd],
+    queryKey: ['quote', settings.proxyUrl, token, usd],
     queryFn: async () => {
-      const t = deploymentOf(token!, settings.network)
+      const t = deploymentOf(token!)
       const prices = await cg.simplePrice([t.coingeckoId])
       const price = usdPrice(prices, t.coingeckoId)
       if (price === null || price <= 0) throw new Error(`CoinGecko has no USD price for ${t.symbol} right now`)
@@ -266,17 +266,10 @@ export function useGenesis() {
   })
 }
 
-/**
- * Circles on the network Orbit is on (Main or Test). `all` has every stored Circle, for the rare
- * screen that needs to tell the user a Circle lives on the other network.
- */
 export function useCircles() {
   const qc = useQueryClient()
-  const { settings } = useSettings()
   const q = useQuery({ queryKey: ['circles'], queryFn: loadCircles, staleTime: Infinity })
-  const all = useMemo(() => q.data ?? [], [q.data])
-  const circles = useMemo(() => circlesOn(all, settings.network), [all, settings.network])
-  return { ...q, circles, all, refresh: () => qc.invalidateQueries({ queryKey: ['circles'] }) }
+  return { ...q, circles: q.data ?? [], refresh: () => qc.invalidateQueries({ queryKey: ['circles'] }) }
 }
 
 export function useLabels() {

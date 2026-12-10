@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
 import { OrbitLogo } from '@/components/orbit-logo'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
-import { Attribution, H2, IconButton, Muted, NetworkPill, Row, styles, Text, TextInput } from '@/components/ui'
+import { Attribution, H2, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
 import { Icon } from '@/components/icon'
 import { colors, radius, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
@@ -164,7 +164,6 @@ export default function VoiceScreen() {
           avatarId: settings.avatarId,
         },
         genesis: genesis.data ? genesis.data.length > 0 : null,
-        network: settings.network,
         walletUsd: portfolio.data?.totalUsd ?? null,
         walletChange24hUsd: portfolio.data?.change24hUsd ?? null,
         holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
@@ -263,10 +262,7 @@ export default function VoiceScreen() {
         <View style={ask.header}>
           <OrbitLogo size={36} />
           <View style={{ flex: 1, gap: 1 }}>
-            <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
-              <H2>Ask Orbit</H2>
-              <NetworkPill />
-            </Row>
+            <H2>Ask Orbit</H2>
             <Muted style={{ fontSize: 12 }} numberOfLines={1}>
               {busy ? 'Thinking…' : listening ? 'Listening…' : 'Coins, your wallet and your Circles'}
             </Muted>

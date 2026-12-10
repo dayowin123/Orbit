@@ -20,7 +20,6 @@ import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/t
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
 import { Icon, IconName } from './icon'
 import { emitInputFocus, onInputFocus, useKeyboard } from '@/services/keyboard'
-import { useSettings } from './settings-provider'
 
 /**
  * App text. Always renders in the bundled Inter font (some phones, e.g. Samsung with a handwriting
@@ -310,7 +309,7 @@ export function ListRow({
   )
 }
 
-/** Small tinted label (status, network). Tint is a theme colour; the background is the same at 15%. */
+/** Small tinted label (status). Tint is a theme colour; the background is the same at 15%. */
 export function Pill({ label, tint = colors.accent, icon }: { label: string; tint?: string; icon?: IconName }) {
   return (
     <View style={[styles.pill, { backgroundColor: tint + '26' }]}>
@@ -322,25 +321,12 @@ export function Pill({ label, tint = colors.accent, icon }: { label: string; tin
   )
 }
 
-/**
- * Amber "Test network" pill, shown only while Orbit is on devnet, so screenshots and demo videos
- * never pass test money off as real. Renders nothing on Main.
- */
-export function NetworkPill() {
-  const { settings } = useSettings()
-  if (settings.network !== 'devnet') return null
-  return <Pill label="Test network" tint={colors.amber} />
-}
-
-/** Tab screen title: H1, the Test network pill when on devnet, and an optional action on the right. */
+/** Tab screen title: H1 with an optional action on the right and a subtitle under it. */
 export function ScreenHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   return (
     <View style={{ gap: 2 }}>
       <Row>
-        <Row style={{ flex: 1, justifyContent: 'flex-start', gap: space.sm }}>
-          <H1 style={{ flexShrink: 1 }}>{title}</H1>
-          <NetworkPill />
-        </Row>
+        <H1 style={{ flex: 1 }}>{title}</H1>
         {right}
       </Row>
       {subtitle ? <Muted>{subtitle}</Muted> : null}

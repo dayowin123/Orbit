@@ -12,7 +12,7 @@ import { speak } from '@/services/tts'
 import { recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
 import { buildMemo } from '@/lib/memo'
 import { isValidAddress, shortAddress } from '@/lib/address'
-import { COINGECKO_ATTRIBUTION, explorerTxUrl, getActiveNetwork } from '@/lib/config'
+import { COINGECKO_ATTRIBUTION, explorerTxUrl } from '@/lib/config'
 import { formatUsd, usdPrice } from '@/lib/pricing'
 import { isPriceStale, isQuoteExpired, priceLabel, Quote, VOLATILE_BUFFER_BPS } from '@/lib/quote'
 import { deploymentOf, getPayToken, isPayable, PayTokenSymbol, tokensFor } from '@/lib/tokens'
@@ -211,7 +211,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           <ErrorText error={q.error} />
           <Row>
             <Muted>Network</Muted>
-            <Body>{getActiveNetwork() === 'devnet' ? 'Solana devnet (Test, no real value)' : 'Solana mainnet'}</Body>
+            <Body>Solana mainnet</Body>
           </Row>
           <Row>
             <Muted>To</Muted>
@@ -323,7 +323,7 @@ function Send({ p }: { p: Params }) {
         ) : null}
         <Row>
           <Muted>Network</Muted>
-          <Body>{getActiveNetwork() === 'devnet' ? 'Solana devnet (Test, no real value)' : 'Solana mainnet'}</Body>
+          <Body>Solana mainnet</Body>
         </Row>
         <Muted>A small SOL network fee applies.</Muted>
       </Card>

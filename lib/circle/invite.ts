@@ -1,6 +1,6 @@
 import { base64urlDecode, base64urlEncode, utf8Decode, utf8Encode } from '../base64url'
 import { isValidAddress } from '../address'
-import { Cadence, CADENCE_DAYS, Circle, CircleNetwork, circleNetwork, TEST_ID_SUFFIX } from './types'
+import { Cadence, CADENCE_DAYS, Circle, isRetiredTestCircleId } from './types'
 
 /** v2: the share is in US dollars and members choose the token at pay time. v1 (USDC amount + mint) still decodes. */
 export const INVITE_VERSION = 2
@@ -18,20 +18,15 @@ interface WireCircle {
   c: Cadence
   s: string
   p: string[]
-  /**
-   * Cluster: 'mainnet' or 'devnet' (Test). Missing = mainnet (older invites). The Circle id carries
-   * the same information (Test ids end in TEST_ID_SUFFIX), and the id wins: a 'devnet' invite from
-   * the old devnet-only builds has a plain id and opens on Main, as it did in the mainnet-only build.
-   */
+  /** Cluster. Older invites may say 'devnet'; Orbit is mainnet-only now, so every invite opens on mainnet. */
   w?: string
 }
 
-/** 10 random characters; Test (devnet) Circles add TEST_ID_SUFFIX so their network survives sync. */
-export function generateCircleId(random: () => number = Math.random, network: CircleNetwork = 'mainnet'): string {
+export function generateCircleId(random: () => number = Math.random): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
   let id = ''
   for (let i = 0; i < 10; i++) id += chars[Math.floor(random() * chars.length) % chars.length]
-  return network === 'devnet' ? id + TEST_ID_SUFFIX : id
+  return id
 }
 
 export function validateCircle(c: Circle): string[] {
@@ -54,8 +49,7 @@ export function validateCircle(c: Circle): string[] {
     if (seen.has(m)) errors.push(`Duplicate member: ${m}`)
     seen.add(m)
   }
-  if (c.network !== 'mainnet' && c.network !== 'devnet') errors.push('Unknown network')
-  else if (c.network !== circleNetwork(c)) errors.push('Circle id does not match its network')
+  if (c.network !== 'mainnet') errors.push('Circles run on Solana mainnet')
   return errors
 }
 
@@ -91,7 +85,8 @@ export function decodeInvite(data: string): Circle {
     members: Array.isArray(wire.p) ? wire.p.map(String) : [],
     network: 'mainnet',
   }
-  c.network = circleNetwork(c)
+  if (isRetiredTestCircleId(c.id))
+    throw new Error('This invite is for a Test network Circle. Orbit runs on Solana mainnet only now.')
   const errors = validateCircle(c)
   if (errors.length) throw new Error(`Invalid invite: ${errors.join('; ')}`)
   return c

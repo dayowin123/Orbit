@@ -10,7 +10,6 @@ import {
   Change,
   Display,
   H1,
-  NetworkPill,
   Muted,
   Num,
   Row,
@@ -99,12 +98,9 @@ export default function HomeScreen() {
         <Row style={{ alignItems: 'center' }}>
           <View style={{ flex: 1 }}>
             <H1 style={{ fontSize: 22, lineHeight: 28 }}>{hello}</H1>
-            <Row style={{ justifyContent: 'flex-start', gap: space.sm }}>
-              <Muted>
-                {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-              </Muted>
-              <NetworkPill />
-            </Row>
+            <Muted>
+              {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+            </Muted>
           </View>
           <Pressable
             accessibilityRole="button"

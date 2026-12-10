@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { Body, Button, Card, Chip, ErrorText, Field, H2, Muted, Pill, Row, Screen } from '@/components/ui'
+import { Body, Button, Card, Chip, ErrorText, Field, H2, Muted, Row, Screen } from '@/components/ui'
 import { ConnectCard } from '@/components/connect-card'
 import { colors } from '@/constants/theme'
 import { Avatar } from '@/components/avatar'
@@ -17,7 +17,6 @@ import { generateCircleId, validateCircle } from '@/lib/circle/invite'
 import { Cadence, Circle } from '@/lib/circle/types'
 import { isValidAddress, shortAddress } from '@/lib/address'
 import { tokensFor } from '@/lib/tokens'
-import { useSettings } from '@/components/settings-provider'
 
 function tomorrowIso() {
   const d = new Date(Date.now() + 86_400_000)
@@ -43,8 +42,6 @@ export default function NewCircleScreen() {
   const [newAddr, setNewAddr] = useState('')
   const [newName, setNewName] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const { settings } = useSettings()
-  const network = settings.network
 
   if (!me)
     return (
@@ -76,14 +73,13 @@ export default function NewCircleScreen() {
 
   const create = async () => {
     const circle: Circle = {
-      // Test Circles carry the network in their id too, so it survives the shared Circle server.
-      id: generateCircleId(Math.random, network),
+      id: generateCircleId(),
       name: name.trim(),
       amountUsd: Number(amount.replace(/^\$/, '').replace(/,/g, '')),
       cadence,
       startDate,
       members: finalList.map((m) => m.address),
-      network,
+      network: 'mainnet',
     }
     const errors = validateCircle(circle)
     if (errors.length) return setError(errors.join('\n'))
@@ -102,17 +98,6 @@ export default function NewCircleScreen() {
 
   return (
     <Screen>
-      {network === 'devnet' ? (
-        <Card style={{ borderColor: colors.amber }}>
-          <Row style={{ justifyContent: 'flex-start', gap: 8 }}>
-            <Pill label="Test network" tint={colors.amber} />
-          </Row>
-          <Muted>
-            This Circle runs on Solana devnet with free test SOL and USDC. Nothing in it has real value, and it only
-            shows while Orbit is on Test.
-          </Muted>
-        </Card>
-      ) : null}
       <Field label="Circle name" value={name} onChangeText={setName} placeholder="Family savings" maxLength={40} />
       <Field
         label="Share per member per round (US dollars)"
@@ -123,7 +108,7 @@ export default function NewCircleScreen() {
       />
       <Muted>
         e.g. $20 a week. Each member pays their share in{' '}
-        {tokensFor(network)
+        {tokensFor()
           .map((t) => t.symbol)
           .join(', ')}{' '}
         on Solana at the live CoinGecko price when they pay.

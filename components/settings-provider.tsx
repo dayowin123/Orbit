@@ -1,6 +1,5 @@
 import React, { createContext, PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, Settings } from '@/services/storage'
-import { setActiveNetwork } from '@/lib/config'
 
 interface Ctx {
   settings: Settings
@@ -25,8 +24,6 @@ export function SettingsProvider({ children }: PropsWithChildren) {
   const update = useCallback(async (patch: Partial<Settings>) => {
     const next = { ...current.current, ...patch }
     current.current = next
-    // Before React re-renders: RPC reads and the token list follow the new network at once.
-    setActiveNetwork(next.network)
     setSettings(next)
     await saveSettings(next).catch(() => {})
   }, [])
