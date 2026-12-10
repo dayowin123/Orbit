@@ -3,6 +3,7 @@ import { Alert, Linking, View } from 'react-native'
 import { Body, Button, Card, Chip, Divider, ErrorText, Field, H2, Muted, Row, Segmented } from '@/components/ui'
 import { colors, space } from '@/constants/theme'
 import { useLivePrice } from '@/services/hooks'
+import { LiveRoundCard } from '@/components/live-round-card'
 import { usePredConfig, usePredRounds, useStake } from '@/services/predict'
 import { shortAddress } from '@/lib/address'
 import { explorerTxUrl } from '@/lib/config'
@@ -118,11 +119,8 @@ function RoundCard({
         <Muted>{round.entries.length} in</Muted>
       </Row>
       <Muted>{statusText}</Muted>
-      {price != null && round.status !== 'settled' ? (
-        <Muted>
-          {asset.label} now {formatUsd(price)} · closest guess leads
-        </Muted>
-      ) : null}
+      <LiveRoundCard round={round} fallbackPrice={live.data?.price ?? null} />
+      {price != null && round.status !== 'settled' ? <Muted>Closest guess leads</Muted> : null}
       {ranked.map((e, i) => {
         const won = round.settled?.winners.includes(e.player)
         return (

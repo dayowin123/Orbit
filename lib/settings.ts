@@ -24,6 +24,11 @@ export interface Settings {
   widgetShowBalance: boolean
   /** Home-screen widget: show the Circle tile on the large layout. */
   widgetShowCircle: boolean
+  /**
+   * Home: animate the BTC/SOL/ETH/SKR market cards with live exchange prices (ticking digits,
+   * glowing dot). Off by default; uses no CoinGecko calls.
+   */
+  liveCharts: boolean
 }
 
 export const MAX_NAME_LENGTH = 24
@@ -52,6 +57,7 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
     namePrompted: typeof s.namePrompted === 'boolean' ? s.namePrompted : defaults.namePrompted,
     widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
     widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
+    liveCharts: typeof s.liveCharts === 'boolean' ? s.liveCharts : defaults.liveCharts,
   }
 }
 

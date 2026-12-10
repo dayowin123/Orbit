@@ -190,6 +190,18 @@ function SettingsBody() {
       </ListSection>
 
       <ListSection
+        title="Home"
+        footer="Live charts tick the BTC, SOL, ETH and SKR cards on Home every few seconds with free exchange prices, only while they are on screen. CoinGecko use does not change."
+      >
+        <ListRow
+          icon="activity"
+          title="Live charts"
+          subtitle="Ticking prices and a glowing live dot"
+          right={<Toggle value={settings.liveCharts} onChange={(v) => update({ liveCharts: v })} />}
+        />
+      </ListSection>
+
+      <ListSection
         title="Home screen"
         footer="Resize the widget from 2x1 to 4x3. Small rotates SKR, SOL, BTC and ETH, medium lists SKR, SOL and BTC, large adds ETH, JUP and the tiles below."
       >
