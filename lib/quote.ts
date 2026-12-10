@@ -1,7 +1,7 @@
 /**
  * Dollar share → token amount, priced by CoinGecko.
  *
- * A Circle share is set in US dollars. At pay time Orbit fetches the token's
+ * A Circle share is set in US dollars. At pay time Teza8 fetches the token's
  * live USD price (CoinGecko /simple/price through the proxy) and turns the
  * share into an exact token amount, rounded UP to the token's decimals so the
  * collector never receives less than the share at the quoted price.
@@ -17,7 +17,7 @@ export const VOLATILE_BUFFER_BPS = 50
 /** A CoinGecko price older than this is flagged as stale on the confirm screen. */
 export const STALE_PRICE_MS = 5 * 60_000
 /**
- * CoinGecko returns full-precision floats (precision=full). Orbit keeps 12 significant
+ * CoinGecko returns full-precision floats (precision=full). Teza8 keeps 12 significant
  * digits: far finer than any market move, and short enough that the decimal string in
  * the memo parses back to exactly the same number, so the payer's quote and the
  * verifier's check always agree to the base unit.
@@ -61,7 +61,7 @@ export function priceToString(price: number): string {
   return toDecimalString(price, decimals)
 }
 
-/** The price as Orbit uses it everywhere (quote, memo, verification). */
+/** The price as Teza8 uses it everywhere (quote, memo, verification). */
 export function canonicalPrice(price: number): number {
   return Number(priceToString(price))
 }

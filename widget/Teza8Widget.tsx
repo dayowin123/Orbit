@@ -7,7 +7,7 @@ import React from 'react'
 import { FlexWidget, SvgWidget, TextWidget } from 'react-native-android-widget'
 import type { FlexWidgetStyle, TextWidgetStyle } from 'react-native-android-widget'
 import type { WidgetSnapshot } from '@/services/storage'
-import { ORBIT_LOGO_SVG, progressSvg, sparklineSvg } from '@/lib/widget-svg'
+import { TEZA8_LOGO_SVG, progressSvg, sparklineSvg } from '@/lib/widget-svg'
 import {
   chartWidthFor,
   coinsForLayout,
@@ -118,7 +118,7 @@ function CoinLine({ row, chart, chartW }: { row: WidgetCoinRow; chart?: number[]
  *            off in Settings > Home screen)
  * Data comes from a cached snapshot so drawing never waits on the network.
  */
-export function OrbitWidget({
+export function Teza8Widget({
   snapshot,
   width,
   height,
@@ -151,7 +151,7 @@ export function OrbitWidget({
         style={{ ...frame, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center' }}
       >
         <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', width: 'match_parent' }}>
-          <SvgWidget svg={ORBIT_LOGO_SVG} style={{ width: 14, height: 14 }} />
+          <SvgWidget svg={TEZA8_LOGO_SVG} style={{ width: 14, height: 14 }} />
           <TextWidget
             text={` ${row.symbol}  `}
             style={{ fontSize: 10, color: TEXT, fontFamily: SEMIBOLD }}
@@ -181,8 +181,8 @@ export function OrbitWidget({
       style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: 'match_parent' }}
     >
       <FlexWidget style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <SvgWidget svg={ORBIT_LOGO_SVG} style={{ width: 18, height: 18 }} />
-        <TextWidget text="  Orbit" style={{ fontSize: 12, color: TEXT, fontFamily: SEMIBOLD }} />
+        <SvgWidget svg={TEZA8_LOGO_SVG} style={{ width: 18, height: 18 }} />
+        <TextWidget text="  Teza8" style={{ fontSize: 12, color: TEXT, fontFamily: SEMIBOLD }} />
       </FlexWidget>
       <TextWidget
         text={s?.genesis ? 'Seeker Genesis' : s?.updatedAt ? `Updated ${time(s.updatedAt)}` : ' '}
@@ -194,7 +194,7 @@ export function OrbitWidget({
     <TextWidget
       text="Price data by CoinGecko"
       clickAction="OPEN_URI"
-      clickActionData={{ uri: 'https://www.coingecko.com?utm_source=orbit&utm_medium=referral' }}
+      clickActionData={{ uri: 'https://www.coingecko.com?utm_source=teza8&utm_medium=referral' }}
       style={{ fontSize: 9, color: MUTED, fontFamily: REGULAR }}
     />
   )

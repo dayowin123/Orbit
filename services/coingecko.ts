@@ -17,7 +17,7 @@ export interface MarketChart {
 }
 
 /**
- * CoinGecko client. Every call goes through the Orbit proxy, which adds the
+ * CoinGecko client. Every call goes through the Teza8 proxy, which adds the
  * API key server-side. The app bundle never contains a key. Everything is in USD.
  */
 export class CoinGeckoClient {

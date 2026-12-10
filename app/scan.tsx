@@ -54,7 +54,7 @@ export default function ScanScreen() {
       {!permission?.granted ? (
         <>
           <H2>Camera access</H2>
-          <Muted>Orbit needs the camera only to read QR codes.</Muted>
+          <Muted>Teza8 needs the camera only to read QR codes.</Muted>
           <Button title="Allow camera" onPress={requestPermission} />
         </>
       ) : (

@@ -17,7 +17,7 @@ import { formatUsd } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
 import { shortAddress } from '@/lib/address'
 
-/** Handles orbit://join?v=2&d=<base64url> deep links and scanned invites. */
+/** Handles teza8://join (and legacy orbit://join)?v=2&d=<base64url> deep links and scanned invites. */
 export default function JoinScreen() {
   const { d, v } = useLocalSearchParams<{ d?: string; v?: string }>()
   const router = useRouter()

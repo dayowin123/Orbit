@@ -1,10 +1,12 @@
 import { base64urlDecode, base64urlEncode, utf8Decode, utf8Encode } from '../base64url'
 import { isValidAddress } from '../address'
+import { APP_SCHEME } from '../deeplink'
 import { Cadence, CADENCE_DAYS, Circle, isRetiredTestCircleId } from './types'
 
 /** v2: the share is in US dollars and members choose the token at pay time. v1 (USDC amount + mint) still decodes. */
 export const INVITE_VERSION = 2
-export const INVITE_SCHEME = 'orbit'
+/** New invites use teza8://; legacy orbit:// invites (and the Worker's /join page) still open. */
+export const INVITE_SCHEME = APP_SCHEME
 const MAX_MEMBERS = 20
 
 /** Compact wire format (short keys keep the QR small). */
@@ -18,7 +20,7 @@ interface WireCircle {
   c: Cadence
   s: string
   p: string[]
-  /** Cluster. Older invites may say 'devnet'; Orbit is mainnet-only now, so every invite opens on mainnet. */
+  /** Cluster. Older invites may say 'devnet'; Teza8 is mainnet-only now, so every invite opens on mainnet. */
   w?: string
 }
 
@@ -86,7 +88,7 @@ export function decodeInvite(data: string): Circle {
     network: 'mainnet',
   }
   if (isRetiredTestCircleId(c.id))
-    throw new Error('This invite is for a Test network Circle. Orbit runs on Solana mainnet only now.')
+    throw new Error('This invite is for a Test network Circle. Teza8 runs on Solana mainnet only now.')
   const errors = validateCircle(c)
   if (errors.length) throw new Error(`Invalid invite: ${errors.join('; ')}`)
   return c
@@ -97,21 +99,24 @@ export function buildInviteUrl(c: Circle): string {
 }
 
 /**
- * Clickable https invite for chat apps (they never linkify orbit://). The Worker's /join page opens
- * the orbit:// link in the app, or offers the APK when Orbit is not installed.
+ * Clickable https invite for chat apps (they never linkify custom schemes). The Worker's /join page
+ * opens the legacy orbit:// link, which Teza8 still registers, or offers the APK.
  */
 export function buildShareUrl(c: Circle, base: string): string {
   return `${base.replace(/\/+$/, '')}/join?v=${INVITE_VERSION}&d=${encodeInvite(c)}`
 }
 
-/** Accepts orbit://join?v=1&d=..., orbit:///join?..., https://<host>/join?..., or a raw code. */
+/** Accepts teza8://join?v=2&d=..., legacy orbit://join?v=1&d=..., orbit:///join?..., https://<host>/join?..., or a raw code. */
 export function parseInviteUrl(input: string): Circle {
   const text = input.trim()
   const q = text.indexOf('?')
   if (q === -1) return decodeInvite(text)
   const head = text.slice(0, q).toLowerCase()
-  if (!/^orbit:\/{2,3}join\/?$/.test(head) && !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/join\/?$/.test(head))
-    throw new Error('Not an Orbit invite link')
+  if (
+    !/^(?:teza8|orbit):\/{2,3}join\/?$/.test(head) &&
+    !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/join\/?$/.test(head)
+  )
+    throw new Error('Not a Teza8 invite link')
   const params: Record<string, string> = {}
   for (const part of text.slice(q + 1).split('&')) {
     const [k, v = ''] = part.split('=')

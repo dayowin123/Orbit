@@ -4,7 +4,7 @@ import { Circle } from '../circle/types'
 import { amountForUsd } from '../quote'
 import { getPayToken, isPayable, PayTokenSymbol } from '../tokens'
 
-/** The subset of a jsonParsed transaction Orbit reads. Compatible with web3.js ParsedTransactionWithMeta. */
+/** The subset of a jsonParsed transaction Teza8 reads. Compatible with web3.js ParsedTransactionWithMeta. */
 export interface ParsedIx {
   program?: string
   programId?: { toString(): string } | string

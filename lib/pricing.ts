@@ -1,5 +1,5 @@
 /**
- * Dollar pricing helpers. Orbit is set in US dollars everywhere: Circle shares,
+ * Dollar pricing helpers. Teza8 is set in US dollars everywhere: Circle shares,
  * pot values, wallet value and prices all come from CoinGecko's `usd` field.
  */
 

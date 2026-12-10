@@ -24,10 +24,13 @@ describe('invite encode/decode', () => {
   it('builds and parses deep links', () => {
     const c = makeCircle()
     const url = buildInviteUrl(c)
-    expect(url.startsWith('orbit://join?v=2&d=')).toBe(true)
+    expect(url.startsWith('teza8://join?v=2&d=')).toBe(true)
     expect(url.split('&d=')[1]).not.toMatch(/[+/=]/)
     expect(parseInviteUrl(url)).toEqual(c)
-    expect(parseInviteUrl(url.replace('orbit://', 'orbit:///'))).toEqual(c)
+    expect(parseInviteUrl(url.replace('teza8://', 'teza8:///'))).toEqual(c)
+    // legacy orbit:// invites (the Worker's /join page and old QR codes) still parse
+    expect(parseInviteUrl(url.replace('teza8://', 'orbit://'))).toEqual(c)
+    expect(parseInviteUrl(url.replace('teza8://', 'orbit:///'))).toEqual(c)
     expect(parseInviteUrl(encodeInvite(c))).toEqual(c)
     expect(parseInviteUrl(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/'))).toEqual(c)
     expect(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/')).toMatch(
@@ -37,7 +40,7 @@ describe('invite encode/decode', () => {
 
   it('rejects other links, versions and damaged data', () => {
     const c = makeCircle()
-    expect(() => parseInviteUrl('https://evil.example/join?v=2&d=' + encodeInvite(c))).toThrow('Not an Orbit')
+    expect(() => parseInviteUrl('https://evil.example/join?v=2&d=' + encodeInvite(c))).toThrow('Not a Teza8')
     expect(() => parseInviteUrl(`orbit://join?v=9&d=${encodeInvite(c)}`)).toThrow('Unsupported')
     expect(() => parseInviteUrl('orbit://join?v=2')).toThrow('no Circle data')
     expect(() => decodeInvite('!!!')).toThrow()
@@ -79,7 +82,7 @@ describe('invite encode/decode', () => {
     expect(c.amountUsd).toBe(15)
     expect(c.name).toBe('Old Circle')
     expect(c).not.toHaveProperty('mint')
-    // Orbit is mainnet-only: an old devnet invite opens as a mainnet Circle
+    // Teza8 is mainnet-only: an old devnet invite opens as a mainnet Circle
     expect(c.network).toBe('mainnet')
   })
 

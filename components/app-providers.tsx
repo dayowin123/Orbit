@@ -24,7 +24,7 @@ import { saveWalletAddress } from '@/services/storage'
  * on the approval sheet; Phantom keys its "connected apps" list by the uri.
  */
 export const APP_IDENTITY = {
-  name: 'Orbit',
+  name: 'Teza8',
   uri: 'https://github.com/dayowin123/Orbit',
   icon: 'Orbit/raw/main/assets/images/icon.png',
 }
@@ -112,7 +112,7 @@ function WalletSync() {
 }
 
 /**
- * Keeps Circles in step with the other members' phones: on connect, when Orbit comes to the
+ * Keeps Circles in step with the other members' phones: on connect, when Teza8 comes to the
  * front, and every 30 s while it is open. New members and "you were added" show as notifications.
  */
 function CircleSyncer() {

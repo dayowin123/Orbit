@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications'
+import { appUrl } from '@/lib/deeplink'
 import { Platform } from 'react-native'
 import { Circle } from '@/lib/circle/types'
 import { plannedReminders } from '@/lib/circle/reminders'
@@ -42,7 +43,7 @@ export async function scheduleCircleReminders(
     for (const r of plannedReminders(c, me, new Date(), (a) => labels[a] ?? short(a)).slice(0, 10)) {
       await Notifications.scheduleNotificationAsync({
         identifier: `orbit:${r.id}`,
-        content: { title: r.title, body: r.body, data: { url: `orbit://circle/${c.id}` } },
+        content: { title: r.title, body: r.body, data: { url: appUrl(`circle/${c.id}`) } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.date, channelId: 'circles' },
       })
       count++

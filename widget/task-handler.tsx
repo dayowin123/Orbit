@@ -1,7 +1,7 @@
 'use no memo'
 import React from 'react'
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget'
-import { OrbitWidget } from './OrbitWidget'
+import { Teza8Widget } from './Teza8Widget'
 import { buildSnapshot } from './update'
 import { loadSnapshot, type WidgetSnapshot } from '@/services/storage'
 
@@ -30,7 +30,7 @@ function draw(props: WidgetTaskHandlerProps, snapshot: WidgetSnapshot | null) {
   try {
     // The launcher's size for this widget picks the layout (small, medium or large).
     props.renderWidget(
-      <OrbitWidget snapshot={snapshot} width={props.widgetInfo?.width} height={props.widgetInfo?.height} />,
+      <Teza8Widget snapshot={snapshot} width={props.widgetInfo?.width} height={props.widgetInfo?.height} />,
     )
   } catch (e) {
     console.warn('[widget] render failed', e)

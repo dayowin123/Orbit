@@ -1,7 +1,7 @@
 import { AudioPlayer, createAudioPlayer, setAudioModeAsync } from 'expo-audio'
 
 /**
- * Natural voice for assistant replies: the Orbit proxy turns text into speech with Cloudflare
+ * Natural voice for assistant replies: the Teza8 proxy turns text into speech with Cloudflare
  * Workers AI (Deepgram Aura) and expo-audio streams the MP3 by URL. If anything fails the reply
  * stays text only. There is deliberately no fallback to the phone's built-in robot voice.
  */

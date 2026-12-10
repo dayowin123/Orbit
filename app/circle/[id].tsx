@@ -142,7 +142,7 @@ export default function CircleScreen() {
       refreshMeta()
       Alert.alert(
         'Member added',
-        `${newName.trim() || shortAddress(a)} will see this Circle in Orbit and get a notification.`,
+        `${newName.trim() || shortAddress(a)} will see this Circle in Teza8 and get a notification.`,
       )
     } catch (e) {
       setAddError(e instanceof Error ? e.message : String(e))
@@ -427,7 +427,7 @@ export default function CircleScreen() {
       <ListSection title="Invite">
         <View style={{ alignItems: 'center', gap: space.md, padding: space.lg }}>
           <Muted style={{ textAlign: 'center' }}>
-            Friends scan this in Orbit and tap Join. Everyone in the Circle sees them join.
+            Friends scan this in Teza8 and tap Join. Everyone in the Circle sees them join.
           </Muted>
           <View style={{ backgroundColor: '#fff', padding: 12, borderRadius: 12 }}>
             <QRCode value={inviteUrl} size={200} ecl="M" />
@@ -436,7 +436,7 @@ export default function CircleScreen() {
         <ListRow
           icon="share"
           title="Share invite link"
-          onPress={() => Share.share({ message: `Join my Orbit Circle "${circle.name}": ${shareUrl}` })}
+          onPress={() => Share.share({ message: `Join my Teza8 Circle "${circle.name}": ${shareUrl}` })}
           chevron={false}
         />
         <ListRow
@@ -461,7 +461,7 @@ export default function CircleScreen() {
       {iHost && showAdd ? (
         <Card>
           <H2>Add a member</H2>
-          <Muted>They get a notification in Orbit and the Circle shows on their phone.</Muted>
+          <Muted>They get a notification in Teza8 and the Circle shows on their phone.</Muted>
           <Field
             label="Wallet address"
             value={newAddr}

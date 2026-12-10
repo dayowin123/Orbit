@@ -168,7 +168,7 @@ function RoundCard({
 
 /**
  * Prediction rounds inside a Circle: stake USDC on where SOL or BTC will be when the timer ends.
- * Closest guess wins the whole prize (all the stakes), paid automatically from the Orbit escrow at the CoinGecko price.
+ * Closest guess wins the whole prize (all the stakes), paid automatically from the Teza8 escrow at the CoinGecko price.
  */
 export function PredictionRounds({
   circleId,

@@ -2,6 +2,7 @@
  * SVG strings for the home-screen widget (drawn natively by react-native-android-widget's
  * SvgWidget). Pure functions, unit-tested.
  */
+import { teza8LogoSvg } from './brand'
 
 /** Keeps at most `n` evenly spaced points (always the last one). */
 export function downsample(values: number[], n = 48): number[] {
@@ -54,12 +55,5 @@ export function progressSvg(fraction: number, width: number, height: number, col
   )
 }
 
-/** The Orbit mark (planet, ring, gold moon), same drawing as components/orbit-logo.tsx. */
-export const ORBIT_LOGO_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
-  '<circle cx="50" cy="50" r="50" fill="#161B2B"/>' +
-  '<path d="M20 50 A30 12.5 0 0 1 80 50" stroke="#7B61FF" stroke-width="4.5" fill="none"/>' +
-  '<circle cx="50" cy="50" r="13" fill="#F0F3FF"/>' +
-  '<path d="M20 50 A30 12.5 0 0 0 80 50" stroke="#7B61FF" stroke-width="4.5" fill="none"/>' +
-  '<circle cx="74.5" cy="42.5" r="5" fill="#FBBF24"/>' +
-  '</svg>'
+/** The Teza8 mark (two-ring white 8, violet 8 behind, gradient tile), same drawing as components/teza8-logo.tsx. */
+export const TEZA8_LOGO_SVG = teza8LogoSvg()

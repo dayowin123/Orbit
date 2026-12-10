@@ -1,4 +1,5 @@
 import * as BackgroundTask from 'expo-background-task'
+import { appUrl } from '@/lib/deeplink'
 import * as TaskManager from 'expo-task-manager'
 import { fetchCirclePayments } from './solana'
 import { notifyNow } from './notifications'
@@ -54,7 +55,7 @@ export async function checkNewPayments(): Promise<number> {
         toMe
           ? `${who} paid ${formatUsd(p.usdValue)} in ${p.token} for round ${p.round}.`
           : `Round ${p.round}: ${formatUsd(p.usdValue)} paid in ${p.token}.`,
-        `orbit://circle/${c.id}`,
+        appUrl(`circle/${c.id}`),
       )
     }
   }

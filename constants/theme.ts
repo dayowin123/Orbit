@@ -1,5 +1,5 @@
 /**
- * Orbit design tokens. One accent colour; green and red are used only for price changes
+ * Teza8 design tokens. One accent colour; green and red are used only for price changes
  * (and paid / failed states). Neutral, slightly warm greys so the app reads as a finance tool.
  */
 export const colors = {

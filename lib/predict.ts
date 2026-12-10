@@ -1,7 +1,7 @@
 /**
  * Prediction rounds (pure helpers). Friends in a Circle stake USDC on where SOL or BTC will be at a
- * set time; the closest guess takes the whole pot. Each stake is a memo'd USDC transfer to the Orbit
- * escrow wallet; the Orbit Worker settles finished rounds at the CoinGecko price and pays the winner.
+ * set time; the closest guess takes the whole pot. Each stake is a memo'd USDC transfer to the Teza8
+ * escrow wallet; the Teza8 Worker settles finished rounds at the CoinGecko price and pays the winner.
  *
  *   orbit:p1 new id=<id> c=<circleId> a=<sol|btc> lock=<unix> end=<unix> g=<guessUsd>
  *   orbit:p1 join id=<id> g=<guessUsd>

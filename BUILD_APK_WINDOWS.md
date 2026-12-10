@@ -1,4 +1,4 @@
-# Build the Orbit APK on Windows (beginner guide)
+# Build the Teza8 APK on Windows (beginner guide)
 
 You will build the Android app **in the cloud for free** with Expo (EAS Build). Your PC only sends the code. Do **one step at a time**. Type each command exactly, press **Enter**, and wait until it finishes before the next one.
 
@@ -23,7 +23,7 @@ node -v
 
 You should see something like `v22.x.x`. If you see an error, restart the PC and try again.
 
-## Step 4. Go to the Orbit folder
+## Step 4. Go to the Teza8 folder
 
 Unzip `orbit.zip` into your **Documents** folder, so you have `Documents\orbit`. Then:
 
@@ -61,14 +61,14 @@ It will ask a few questions. Answer like this:
 
 | Question                                                              | Type |
 | --------------------------------------------------------------------- | ---- |
-| Would you like to automatically create an EAS project for @you/orbit? | `y`  |
+| Would you like to automatically create an EAS project for @you/teza8? | `y`  |
 | Generate a new Android Keystore?                                      | `y`  |
 
 Then it uploads the code and builds. This takes about **10–20 minutes** (free builds can wait in a queue). You can close PowerShell; the build keeps going online.
 
 ## Step 9. Download the APK
 
-When it finishes, PowerShell shows a link like `https://expo.dev/accounts/you/projects/orbit/builds/...`.
+When it finishes, PowerShell shows a link like `https://expo.dev/accounts/you/projects/teza8/builds/...`.
 Open it and press **Download**. You get a file ending in `.apk`.
 
 You can also open **https://expo.dev** → your project → **Builds** at any time.
@@ -77,7 +77,7 @@ You can also open **https://expo.dev** → your project → **Builds** at any ti
 
 1. Copy the `.apk` to your phone (or open the build link on the phone).
 2. Tap it. If Android asks, allow **Install unknown apps** for your browser or Files app.
-3. Open **Orbit**.
+3. Open **Teza8**.
 
 ---
 
@@ -97,3 +97,19 @@ Prices come from a small proxy server (it keeps the CoinGecko key secret). If yo
 | `eas: command not found`                | Use `npx.cmd eas-cli ...` exactly as written.                                                               |
 | Build failed                            | Open the build link, scroll to the red error, and send it to whoever is helping you. Then run Step 8 again. |
 | "You have reached the free build limit" | Wait until next month, or ask a teammate to build with their free account.                                  |
+
+---
+
+## Moving from Orbit to Teza8 (one time)
+
+The app was renamed Teza8 with a new Android package (`com.dayowin.teza8`), so it installs **next to** the old Orbit app instead of updating it.
+
+1. In the repo folder, link the new name to a fresh Expo project (answer the prompts to create `@bromo981/teza8`):
+
+   ```powershell
+   npx.cmd eas-cli init
+   ```
+
+2. Build as usual (Step 8). EAS asks to generate a new Android Keystore for the new package: answer `y`.
+3. Install the new APK, open Teza8 and connect your wallet again (Phantom treats it as a new app).
+4. Uninstall the old Orbit app when you are happy with Teza8. Circles, rounds and invites keep working: they live on chain and in the Circle hub, and Teza8 still opens old `orbit://` invite links.

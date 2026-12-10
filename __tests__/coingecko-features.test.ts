@@ -76,7 +76,7 @@ describe('price alerts', () => {
       alert({ id: '4', ref: 'solana', active: false }),
     ])
     expect(t).toEqual({ coinIds: ['bitcoin'], mints: [SKR] })
-    expect(alertUrl({ kind: 'token', ref: SKR })).toBe(`orbit://token/${SKR}`)
+    expect(alertUrl({ kind: 'token', ref: SKR })).toBe(`teza8://token/${SKR}`)
     expect(describeAlert({ symbol: 'SOL', condition: 'move', value: 8 })).toBe('SOL moves 8% in 24h')
   })
 })

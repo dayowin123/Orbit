@@ -1,5 +1,5 @@
 /**
- * Orbit contribution memo (v2). One line, readable on any explorer:
+ * Teza8 contribution memo (v2). One line, readable on any explorer:
  *
  *   orbit:v2 c=<circleId> r=<round> m=<member> usd=<share> tok=<symbol> px=<priceUsd> ts=<unixSeconds>
  *

@@ -28,7 +28,7 @@ export function describeWalletError(e: unknown, stage: WalletStage): WalletProbl
 }
 
 /**
- * Rejects with WalletClosedError when Orbit comes back to the foreground and the wallet request is
+ * Rejects with WalletClosedError when Teza8 comes back to the foreground and the wallet request is
  * still open after a short grace period (the person closed the wallet with the back button, or the
  * wallet crashed). Without this the screen would spin until the 60 s timeout.
  */

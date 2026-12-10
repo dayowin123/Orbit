@@ -5,7 +5,7 @@ export const CADENCE_DAYS: Record<Cadence, number> = { weekly: 7, biweekly: 14 }
 /**
  * A Circle is fully described by its invite. There is no server and no program.
  * The share is set in US dollars; each member picks which token to pay it in
- * (see lib/tokens.ts) and Orbit converts it at the live CoinGecko price.
+ * (see lib/tokens.ts) and Teza8 converts it at the live CoinGecko price.
  */
 export interface Circle {
   /** Short random id, 6-16 chars [a-z0-9]. Used in payment memos. */
@@ -24,7 +24,7 @@ export interface Circle {
 
 /**
  * A short-lived build had a Test (devnet) network whose Circle ids were 10 characters plus "test"
- * (14 in all). Orbit is mainnet-only again, so those Circles are dropped wherever they show up
+ * (14 in all). Teza8 is mainnet-only again, so those Circles are dropped wherever they show up
  * (stored on the phone, synced from the Circle server, or in an invite). Main ids are 10 characters.
  */
 export function isRetiredTestCircleId(id: unknown): boolean {

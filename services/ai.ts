@@ -3,11 +3,11 @@ import { AiReply, ChatMessage, parseAiReply, trimHistory } from '@/lib/ai'
 const CHAT_TIMEOUT_MS = 25_000
 
 /**
- * One assistant turn through the Orbit proxy (POST /ai/chat, Cloudflare Workers AI).
+ * One assistant turn through the Teza8 proxy (POST /ai/chat, Cloudflare Workers AI).
  * No API key in the app: the proxy holds the CoinGecko key and the Workers AI binding.
  * Throws on any failure so the caller can fall back to the offline intent parser.
  */
-export async function askOrbit(
+export async function askTeza8(
   proxyUrl: string,
   history: ChatMessage[],
   context: Record<string, unknown>,

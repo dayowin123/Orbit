@@ -4,7 +4,7 @@ import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg'
 import { avatarSpec } from '@/lib/avatars'
 import { colors } from '@/constants/theme'
 
-/** One of Orbit's 30 bundled profile pictures, drawn as vector shapes inside a circle. */
+/** One of Teza8's 30 bundled profile pictures, drawn as vector shapes inside a circle. */
 export function Avatar({ id, size = 40, selected }: { id: number; size?: number; selected?: boolean }) {
   const spec = avatarSpec(id)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')

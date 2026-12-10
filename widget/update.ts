@@ -1,6 +1,6 @@
 import React from 'react'
 import { requestWidgetUpdate } from 'react-native-android-widget'
-import { OrbitWidget } from './OrbitWidget'
+import { Teza8Widget } from './Teza8Widget'
 import { loadPortfolio } from '@/services/portfolio'
 import { checkGenesis, fetchCirclePayments } from '@/services/solana'
 import {
@@ -20,7 +20,7 @@ import { coingeckoIdsFor } from '@/lib/tokens'
 import { coinRowsFrom, nextRotation, simplePriceFrom, WIDGET_COINS } from '@/lib/widget-layout'
 import { downsample } from '@/lib/widget-svg'
 
-export const WIDGET_NAME = 'OrbitWidget'
+export const WIDGET_NAME = 'Teza8Widget'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const shortDate = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
@@ -146,13 +146,13 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
   return snap
 }
 
-/** Rebuilds the snapshot and redraws every placed Orbit widget at its own size. */
+/** Rebuilds the snapshot and redraws every placed Teza8 widget at its own size. */
 export async function refreshWidget() {
   const snap = await buildSnapshot()
   await requestWidgetUpdate({
     widgetName: WIDGET_NAME,
     renderWidget: (info) =>
-      React.createElement(OrbitWidget, { snapshot: snap, width: info.width, height: info.height }),
+      React.createElement(Teza8Widget, { snapshot: snap, width: info.width, height: info.height }),
   }).catch(() => {})
   return snap
 }

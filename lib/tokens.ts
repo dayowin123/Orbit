@@ -85,7 +85,7 @@ export const PAY_TOKENS: readonly PayToken[] = [
   },
 ]
 
-/** Assets Orbit shows prices for but does not accept as payment (no reliable Solana token, or it is the native L1 asset). */
+/** Assets Teza8 shows prices for but does not accept as payment (no reliable Solana token, or it is the native L1 asset). */
 export interface WatchAsset {
   coingeckoId: string
   symbol: string

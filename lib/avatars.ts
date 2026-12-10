@@ -1,8 +1,8 @@
 /**
- * Orbit's 30 profile pictures: original, generated on the phone from a fixed seed and a
+ * Teza8's 30 profile pictures: original, generated on the phone from a fixed seed and a
  * hand-picked palette, so there is no artwork to license and nothing to download.
  *  - 0..14   pixel critters: a mirrored 8x8 creature with eyes, drawn as pixels
- *  - 15..29  planets: a banded orb with a ring and a moon (the Orbit theme)
+ *  - 15..29  planets: a banded orb with a ring and a moon (the Teza8 theme)
  * Pure (no React), so the set is unit-tested for determinism and uniqueness.
  * Shapes use a 64x64 canvas; components/avatar.tsx draws them inside a circle.
  */

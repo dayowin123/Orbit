@@ -1,0 +1,30 @@
+/**
+ * App deep links (pure, unit-tested). The app is Teza8 and opens teza8:// links. It also keeps
+ * the legacy orbit:// scheme registered (app.json `scheme: ["teza8", "orbit"]`), because the
+ * Worker's /join page and older invites, QR codes and notifications still use orbit://.
+ */
+export const APP_SCHEME = 'teza8'
+export const LEGACY_SCHEMES = ['orbit'] as const
+export const ACCEPTED_SCHEMES: readonly string[] = [APP_SCHEME, ...LEGACY_SCHEMES]
+
+/** teza8://<path>, e.g. appUrl('circle/abc') -> teza8://circle/abc */
+export function appUrl(path: string): string {
+  return `${APP_SCHEME}://${path.replace(/^\/+/, '')}`
+}
+
+/** True for teza8://... and legacy orbit://... links. */
+export function isAppUrl(url: string): boolean {
+  const m = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url.trim())
+  return !!m && ACCEPTED_SCHEMES.includes(m[1].toLowerCase())
+}
+
+/**
+ * In-app route for a circle/coin/token link (teza8:// or orbit://), or null for anything else.
+ * Used for notification taps: teza8://circle/<id> -> /circle/<id>.
+ */
+export function routeForAppUrl(url: string): string | null {
+  if (!isAppUrl(url)) return null
+  const rest = url.trim().replace(/^[a-z][a-z0-9+.-]*:\/+/i, '')
+  const m = /^(circle|coin|token)\/([^/?#]+)/.exec(rest)
+  return m ? `/${m[1]}/${m[2]}` : null
+}

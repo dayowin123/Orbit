@@ -42,7 +42,7 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
 }
 const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value))
 
-/** Older builds stored `network` and `widgetCoin` keys; migrateSettings drops them (Orbit is mainnet-only). */
+/** Older builds stored `network` and `widgetCoin` keys; migrateSettings drops them (Teza8 is mainnet-only). */
 export const loadSettings = async (): Promise<Settings> =>
   migrateSettings(await readJson<unknown>(K.settings, {}), DEFAULT_SETTINGS)
 export const saveSettings = (s: Settings) => writeJson(K.settings, s)

@@ -1,5 +1,5 @@
 /**
- * Circle sync (pure, unit-tested). The Orbit proxy keeps one shared copy of each Circle so that:
+ * Circle sync (pure, unit-tested). The Teza8 proxy keeps one shared copy of each Circle so that:
  *  - a wallet the host adds finds the Circle on its own phone ("You were added to Family"),
  *  - someone who scans the invite and joins shows up for the host and every other member,
  *  - members see each other's names and avatars instead of bare addresses.
@@ -38,6 +38,7 @@ export type SyncEvent =
 
 /** Message the joining wallet signs. Must match proxy/src/circles.mjs joinMessage. */
 export function joinMessage(id: string, address: string, ts: number): string {
+  // Keep the "Orbit:" wording after the Teza8 rename: the deployed Worker verifies this exact signed text.
   return `Orbit: join Circle ${id} as ${address} at ${ts}`
 }
 

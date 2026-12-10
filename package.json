@@ -1,5 +1,5 @@
 {
-  "name": "orbit",
+  "name": "teza8",
   "scripts": {
     "android": "expo run:android",
     "android:build": "expo prebuild -p android",
@@ -21,8 +21,8 @@
     "check": "tsc --noEmit && expo lint && jest && node --test proxy/test/*.test.mjs",
     "build:apk": "eas build -p android --profile preview"
   },
-  "displayName": "Orbit",
-  "description": "Orbit: dollar savings Circles paid in USDC, USDT, SOL, BTC or ETH on Solana, priced live by CoinGecko. Voice payments and a home-screen widget for Solana Seeker. CoinGecko x Superteam Long Tail hackathon.",
+  "displayName": "Teza8",
+  "description": "Teza8: dollar savings Circles paid in USDC, USDT, SOL, BTC or ETH on Solana, priced live by CoinGecko. Voice payments and a home-screen widget for Solana Seeker. CoinGecko x Superteam Long Tail hackathon.",
   "keywords": [
     "solana",
     "seeker",

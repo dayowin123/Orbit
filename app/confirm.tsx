@@ -271,7 +271,7 @@ function Send({ p }: { p: Params }) {
   const amount = Number(p.amount)
 
   let problem: string | null = null
-  if (p.token && !isPayable(p.token)) problem = `Orbit cannot send ${p.token}`
+  if (p.token && !isPayable(p.token)) problem = `Teza8 cannot send ${p.token}`
   else if (!p.to || !isValidAddress(p.to)) problem = 'Recipient address is not valid'
   else if (!(amount > 0)) problem = 'Amount must be more than zero'
   const price = market.data ? usdPrice(market.data, getPayToken(symbol)!.coingeckoId) : null

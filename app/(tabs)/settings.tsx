@@ -10,7 +10,8 @@ import { ConnectCard } from '@/components/connect-card'
 import { colors, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import { tokensFor } from '@/lib/tokens'
-import { DEFAULT_PROXY_URL } from '@/lib/config'
+import { APP_NAME, APP_TAGLINE, DEFAULT_PROXY_URL } from '@/lib/config'
+import { Teza8Logo, Teza8Wordmark } from '@/components/teza8-logo'
 import { Settings } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
@@ -71,7 +72,7 @@ function SettingsBody() {
   }
 
   const confirmDisconnect = () =>
-    Alert.alert('Disconnect wallet?', 'Orbit forgets this wallet on this phone. Your funds are not touched.', [
+    Alert.alert('Disconnect wallet?', 'Teza8 forgets this wallet on this phone. Your funds are not touched.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Disconnect', style: 'destructive', onPress: () => resetWalletConnection(disconnect) },
     ])
@@ -79,7 +80,7 @@ function SettingsBody() {
   const resetWallet = () =>
     Alert.alert(
       'Reset wallet connection?',
-      'Use this if your wallet keeps failing to connect. Orbit clears its saved authorization on this phone; your wallet and funds are not touched. If the approval still never appears, force stop Phantom in Settings > Apps, then connect again.',
+      'Use this if your wallet keeps failing to connect. Teza8 clears its saved authorization on this phone; your wallet and funds are not touched. If the approval still never appears, force stop Phantom in Settings > Apps, then connect again.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -156,7 +157,7 @@ function SettingsBody() {
         <ListRow icon="check" title="Check payments now" loading={checking} onPress={checkPayments} />
       </ListSection>
 
-      <ListSection title="Ask Orbit">
+      <ListSection title="Ask Teza8">
         <ListRow
           icon="volume"
           title="Spoken replies"
@@ -197,7 +198,7 @@ function SettingsBody() {
           title="Add widget"
           onPress={() =>
             requestPinWidget().catch(() =>
-              Alert.alert('Add it from your launcher', 'Long-press the home screen, then Widgets, then Orbit.'),
+              Alert.alert('Add it from your launcher', 'Long-press the home screen, then Widgets, then Teza8.'),
             )
           }
         />
@@ -225,7 +226,7 @@ function SettingsBody() {
         <ListRow
           icon="server"
           title="Price data source"
-          subtitle="CoinGecko through the Orbit proxy. No key on this phone."
+          subtitle="CoinGecko through the Teza8 proxy. No key on this phone."
           value={customProxy ? 'Custom' : 'Default'}
           onPress={() => setShowAdvanced((s) => !s)}
         />
@@ -256,7 +257,7 @@ function SettingsBody() {
 
       <ListSection
         title="About"
-        footer="Orbit stores only public data on this phone: settings, your name and avatar, Circles and the names you give wallets. Keys stay in your wallet."
+        footer="Teza8 stores only public data on this phone: settings, your name and avatar, Circles and the names you give wallets. Keys stay in your wallet."
       >
         <ListRow icon="shield" title="Privacy" subtitle="No account, no tracking, keys never leave your wallet" />
         <ListRow icon="code" title="Source code" value="GitHub" onPress={() => Linking.openURL(REPO_URL)} />
@@ -264,7 +265,17 @@ function SettingsBody() {
         <ListRow icon="info" title="Version" value={version} />
       </ListSection>
 
-      <Muted style={{ textAlign: 'center', marginTop: space.sm }}>Orbit · Built for Solana Mobile</Muted>
+      <View
+        accessible
+        accessibilityLabel={`${APP_NAME}. ${APP_TAGLINE}`}
+        style={{ alignItems: 'center', gap: 6, marginTop: space.sm }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Teza8Logo size={24} />
+          <Teza8Wordmark size={18} />
+        </View>
+        <Muted style={{ textAlign: 'center' }}>{APP_TAGLINE}</Muted>
+      </View>
       <Attribution onchain />
     </Screen>
   )

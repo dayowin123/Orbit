@@ -31,7 +31,7 @@ export function plannedReminders(circle: Circle, me: string, now = new Date(), l
         id: `${circle.id}:${r}:due`,
         date: dayBefore,
         title: `${circle.name}: payment due tomorrow`,
-        body: `Round ${r}: send your ${formatUsd(circle.amountUsd)} share to ${labelOf(recipientForRound(circle, r))} in any supported token. Open Orbit to pay.`,
+        body: `Round ${r}: send your ${formatUsd(circle.amountUsd)} share to ${labelOf(recipientForRound(circle, r))} in any supported token. Open Teza8 to pay.`,
       })
     }
   }

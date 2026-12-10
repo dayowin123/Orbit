@@ -1,6 +1,6 @@
 # Payment tokens: verification record
 
-Orbit Circles are set in **US dollars**. A member pays their dollar share in any token the registry (`lib/tokens.ts`) allows on the Circle's network, converted at the live CoinGecko USD price.
+Teza8 Circles are set in **US dollars**. A member pays their dollar share in any token the registry (`lib/tokens.ts`) allows on the Circle's network, converted at the live CoinGecko USD price.
 
 Every mint address, CoinGecko id and decimals value below was checked on **6 December 2026**, before it was hard-coded:
 
@@ -10,7 +10,7 @@ Every mint address, CoinGecko id and decimals value below was checked on **6 Dec
 
 ## Payable tokens
 
-| Symbol in Orbit | CoinGecko id           | Network | Mint                                           | Decimals (CoinGecko / chain) | Token program                                 |
+| Symbol in Teza8 | CoinGecko id           | Network | Mint                                           | Decimals (CoinGecko / chain) | Token program                                 |
 | --------------- | ---------------------- | ------- | ---------------------------------------------- | ---------------------------- | --------------------------------------------- |
 | USDC            | `usd-coin`             | mainnet | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
 | USDT            | `tether`               | mainnet | `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB` | 6 / 6                        | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` |
@@ -27,20 +27,20 @@ Sources:
 - whETH: https://api.coingecko.com/api/v3/coins/ethereum-wormhole → `7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs`, 8. Mainnet supply at check time ≈ 49,081 ETH.
 - Already verified earlier and re-checked: SKR `SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3` (id `seeker`, 6 decimals). SKR is priced and shown, but it is not a Circle payment token.
 
-**Why cbBTC for Bitcoin:** both `coinbase-wrapped-btc` (cbBTC) and `wrapped-btc-wormhole` (Wormhole WBTC, `3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh`, 8 decimals) are listed by CoinGecko on Solana. Orbit uses cbBTC: it is natively issued on Solana by Coinbase (1:1 BTC-backed, no bridge hop) and had the larger Solana supply at check time (≈ 3,274 vs ≈ 2,535 BTC). Wormhole WBTC is not accepted, so a Circle has exactly one "BTC" token.
+**Why cbBTC for Bitcoin:** both `coinbase-wrapped-btc` (cbBTC) and `wrapped-btc-wormhole` (Wormhole WBTC, `3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh`, 8 decimals) are listed by CoinGecko on Solana. Teza8 uses cbBTC: it is natively issued on Solana by Coinbase (1:1 BTC-backed, no bridge hop) and had the larger Solana supply at check time (≈ 3,274 vs ≈ 2,535 BTC). Wormhole WBTC is not accepted, so a Circle has exactly one "BTC" token.
 
 **Why whETH for Ether:** `ethereum-wormhole` is CoinGecko's listing for Wormhole-bridged ETH, the most widely held ETH representation on Solana.
 
 ## Network gating
 
-Orbit is mainnet-only (the earlier devnet mode was removed in December 2026): `tokensFor()` returns **USDC, USDT, SOL, cbBTC, whETH**. The registry test (`__tests__/tokens.test.ts`) pins every value above.
+Teza8 is mainnet-only (the earlier devnet mode was removed in December 2026): `tokensFor()` returns **USDC, USDT, SOL, cbBTC, whETH**. The registry test (`__tests__/tokens.test.ts`) pins every value above.
 
 ## Litecoin (LTC): watch only
 
 - `GET /coins/litecoin` returns `platforms: { "": "" }` — Litecoin has **no Solana contract on CoinGecko**.
 - Searching `/coins/list?include_platform=true` for Litecoin-named coins finds only `binance-peg-litecoin` (BNB Smart Chain) and two unrelated Solana memecoins (`chikun-litecoin-mascot`, `litecoin-mascot`, both pump.fun mints). Neither is a Litecoin-backed token.
 
-There is no well-established LTC token on Solana, so **Orbit does not accept LTC as payment**. LTC is shown in the **Prices** watch view (`app/prices.tsx`) with its live USD price, 24h change and 7-day sparkline, next to native **BTC** (`bitcoin`) and **ETH** (`ethereum`), which also live on their own chains. The Prices view tells the user to pay with cbBTC / whETH on Solana instead; for LTC it says it is a price only.
+There is no well-established LTC token on Solana, so **Teza8 does not accept LTC as payment**. LTC is shown in the **Prices** watch view (`app/prices.tsx`) with its live USD price, 24h change and 7-day sparkline, next to native **BTC** (`bitcoin`) and **ETH** (`ethereum`), which also live on their own chains. The Prices view tells the user to pay with cbBTC / whETH on Solana instead; for LTC it says it is a price only.
 
 ## How a payment is priced and verified
 

@@ -176,7 +176,7 @@ export default function CoinScreen() {
 
         {payable ? (
           <Card>
-            <H2>Use it in Orbit</H2>
+            <H2>Use it in Teza8</H2>
             <Body style={{ color: colors.muted }}>
               Pay your Circle share in {payable.symbol} at this CoinGecko price.
             </Body>

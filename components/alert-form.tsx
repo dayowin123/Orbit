@@ -5,7 +5,7 @@ import { AlertCondition, describeAlert, newAlertId, PriceAlert, validateAlertInp
 import { useAlerts } from '@/services/alerts'
 import { ensureNotificationPermission } from '@/services/notifications'
 
-/** "Set alert" for a CoinGecko coin or a Solana token. Checked about every 30 min and when Orbit opens. */
+/** "Set alert" for a CoinGecko coin or a Solana token. Checked about every 30 min and when Teza8 opens. */
 export function AlertForm({
   kind,
   refId,
@@ -44,7 +44,7 @@ export function AlertForm({
     setValue('')
     Alert.alert(
       'Alert set',
-      `${describeAlert(alert)}. Orbit checks CoinGecko about every 30 minutes and when you open the app.${ok ? '' : ' Turn on notifications for Orbit to get it.'}`,
+      `${describeAlert(alert)}. Teza8 checks CoinGecko about every 30 minutes and when you open the app.${ok ? '' : ' Turn on notifications for Teza8 to get it.'}`,
     )
   }
 

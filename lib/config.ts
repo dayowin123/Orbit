@@ -1,11 +1,15 @@
 /**
- * Static configuration for Orbit. No secrets live here: CoinGecko is reached
- * only through the Orbit proxy, which holds the API key server-side.
+ * Static configuration for Teza8. No secrets live here: CoinGecko is reached
+ * only through the Teza8 proxy, which holds the API key server-side.
  */
 
 import { PAY_TOKENS, WRAPPED_SOL_MINT } from './tokens'
+import { BRAND } from './brand'
 
-/** Orbit runs on Solana mainnet only. The type is kept so pure helpers stay explicit about the cluster. */
+export const APP_NAME = BRAND.name
+export const APP_TAGLINE = BRAND.tagline
+
+/** Teza8 runs on Solana mainnet only. The type is kept so pure helpers stay explicit about the cluster. */
 export type NetworkId = 'mainnet'
 export const NETWORK: NetworkId = 'mainnet'
 
@@ -57,11 +61,11 @@ export const DEFAULT_PROXY_URL =
 
 export const COINGECKO_ATTRIBUTION = {
   text: 'Price data by CoinGecko',
-  url: 'https://www.coingecko.com?utm_source=orbit&utm_medium=referral',
+  url: 'https://www.coingecko.com?utm_source=teza8&utm_medium=referral',
 }
 export const GECKOTERMINAL_ATTRIBUTION = {
   text: 'Onchain data by GeckoTerminal',
-  url: 'https://www.geckoterminal.com?utm_source=orbit&utm_medium=referral',
+  url: 'https://www.geckoterminal.com?utm_source=teza8&utm_medium=referral',
 }
 
 export const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'

@@ -24,7 +24,7 @@ import { findGenesisMints } from '@/lib/genesis'
 import { makeRpcFetch } from '@/lib/rpc'
 
 /**
- * Connection options shared by Orbit's reads and the wallet provider: mainnet RPC with a keyless
+ * Connection options shared by Teza8's reads and the wallet provider: mainnet RPC with a keyless
  * fallback on 429/403/5xx. web3.js's own 429 retry is turned off so a rate limit moves straight to
  * the fallback instead of sleeping on the same endpoint.
  */
@@ -37,7 +37,7 @@ export const CONNECTION_CONFIG = {
 }
 
 let connection: Connection | null = null
-/** Mainnet connection (Orbit is mainnet-only; the argument is kept for older call sites). */
+/** Mainnet connection (Teza8 is mainnet-only; the argument is kept for older call sites). */
 export function getConnection(_network: 'mainnet' = 'mainnet'): Connection {
   return (connection ??= new Connection(RPC_URL, CONNECTION_CONFIG))
 }
@@ -197,7 +197,7 @@ export async function buildTransfer(
 
 /**
  * Reads Circle payments from chain: for each round so far, list recent signatures on
- * that round's collector wallet (every Orbit payment, SOL or SPL, touches it), keep
+ * that round's collector wallet (every Teza8 payment, SOL or SPL, touches it), keep
  * those whose memo names this Circle, fetch them parsed and validate the transfer.
  */
 export async function fetchCirclePayments(circle: Circle): Promise<CirclePayment[]> {

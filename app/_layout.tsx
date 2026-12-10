@@ -1,6 +1,7 @@
 import { Stack, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
+import { routeForAppUrl } from '@/lib/deeplink'
 import * as Notifications from 'expo-notifications'
 import 'react-native-reanimated'
 import { useFonts } from 'expo-font'
@@ -66,15 +67,14 @@ function Boot() {
 
   useEffect(() => {
     registerBackgroundTask().catch(() => {})
-    // Price alerts are also checked every time Orbit opens (the background task covers the rest).
+    // Price alerts are also checked every time Teza8 opens (the background task covers the rest).
     checkAlerts().catch(() => {})
     const sub = Notifications.addNotificationResponseReceivedListener((r) => {
       const url = r.notification.request.content.data?.url
       if (typeof url !== 'string') return
-      const tail = url.split('/').pop() ?? ''
-      if (url.startsWith('orbit://circle/')) router.push(`/circle/${tail}`)
-      else if (url.startsWith('orbit://coin/')) router.push(`/coin/${tail}`)
-      else if (url.startsWith('orbit://token/')) router.push(`/token/${tail}`)
+      // teza8:// links, plus orbit:// from notifications scheduled by older builds.
+      const route = routeForAppUrl(url)
+      if (route) router.push(route as never)
     })
     return () => sub.remove()
   }, [router])

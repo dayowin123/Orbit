@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { appUrl } from '@/lib/deeplink'
 import { Circle } from '@/lib/circle/types'
 import {
   describeEvent,
@@ -201,7 +202,7 @@ export function syncCircles(
       const profiles = allMeta[circleId]?.profiles ?? {}
       const nameOf = (a: string) => labels[a] || profiles[a]?.name || shortAddress(a)
       const msg = describeEvent(e, nameOf)
-      await notifyNow(msg.title, msg.body, `orbit://circle/${circleId}`).catch(() => {})
+      await notifyNow(msg.title, msg.body, appUrl(`circle/${circleId}`)).catch(() => {})
       shown++
     }
     return shown

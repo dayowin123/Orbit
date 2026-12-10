@@ -54,7 +54,7 @@ export function NamePrompt({
             />
           </Row>
           <H1>What should we call you?</H1>
-          <Muted>Orbit uses it to greet you, and your Circle members see it next to your picture.</Muted>
+          <Muted>Teza8 uses it to greet you, and your Circle members see it next to your picture.</Muted>
           <Field
             value={name}
             onChangeText={setName}

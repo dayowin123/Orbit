@@ -5,13 +5,13 @@
  *    -4 not submitted (signed but the wallet could not send), -5 too many payloads
  *  - session errors (strings): ERROR_WALLET_NOT_FOUND, ERROR_SESSION_TIMEOUT, ERROR_SESSION_CLOSED,
  *    ERROR_ASSOCIATION_CANCELLED, ...
- * Orbit is mainnet-only. A wallet left in testnet/devnet mode (Phantom: Settings > Developer Settings >
+ * Teza8 is mainnet-only. A wallet left in testnet/devnet mode (Phantom: Settings > Developer Settings >
  * Testnet Mode) can open and show nothing for a mainnet request, so the timeout text mentions it.
  */
 
 export const CONNECT_TIMEOUT_MS = 60_000
 export const SIGN_TIMEOUT_MS = 120_000
-/** After Orbit comes back to the foreground with a wallet request still open, wait this long before calling it closed. */
+/** After Teza8 comes back to the foreground with a wallet request still open, wait this long before calling it closed. */
 export const RETURN_GRACE_MS = 15_000
 
 export type WalletStage = 'connect' | 'sign'
@@ -23,7 +23,7 @@ export class WalletTimeoutError extends Error {
   }
 }
 
-/** The wallet app was closed (user came back to Orbit) without answering. */
+/** The wallet app was closed (user came back to Teza8) without answering. */
 export class WalletClosedError extends Error {
   constructor(public stage: WalletStage) {
     super('The wallet closed without answering')
@@ -57,7 +57,7 @@ export function shouldResetAuthorization(e: unknown, stage: WalletStage = 'conne
   const code = codeOf(e)
   if (code === -1 || code === 'ERROR_AUTHORIZATION_FAILED') return true
   // A slow or closed wallet is not a bad token: never throw away a connection for that. Phantom can
-  // take several seconds to hand the answer back after it returns to Orbit, and wiping the saved
+  // take several seconds to hand the answer back after it returns to Teza8, and wiping the saved
   // authorization then is what made a fresh connect look like it "connected and dropped".
   if (e instanceof WalletTimeoutError || e instanceof WalletClosedError) return false
   return /authori[sz]ation (failed|invalid|revoked|expired)|auth[_ ]?token/i.test(rawOf(e))
@@ -86,8 +86,8 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
   const code = codeOf(e)
   if (e instanceof WalletClosedError)
     return stage === 'connect'
-      ? `The wallet closed without approving Orbit. ${MAINNET_HINT} ${FORCE_STOP_HINT}`
-      : 'Orbit did not get an answer from the wallet. If you approved it, the payment may still arrive: check your wallet activity before paying again.'
+      ? `The wallet closed without approving Teza8. ${MAINNET_HINT} ${FORCE_STOP_HINT}`
+      : 'Teza8 did not get an answer from the wallet. If you approved it, the payment may still arrive: check your wallet activity before paying again.'
   if (e instanceof WalletTimeoutError || code === 'ERROR_SESSION_TIMEOUT')
     return stage === 'connect'
       ? `The wallet opened but never approved the connection. ${MAINNET_HINT} Turning off Battery Saver also helps. ${FORCE_STOP_HINT}`
@@ -101,7 +101,7 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
       ? 'You cancelled the request in your wallet.'
       : 'You cancelled the payment in your wallet. Nothing was sent.'
   if (shouldResetAuthorization(e, stage))
-    return 'Your wallet did not accept the saved connection, so Orbit cleared it. Tap Retry to connect again.'
+    return 'Your wallet did not accept the saved connection, so Teza8 cleared it. Tap Retry to connect again.'
   if (/cluster|chain|network/i.test(raw)) return `Network mismatch. ${MAINNET_HINT}`
   return raw || 'Something went wrong with the wallet.'
 }

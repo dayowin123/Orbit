@@ -87,7 +87,7 @@ export default function ProfileScreen() {
             </Pressable>
           ))}
         </View>
-        <Muted>Pictures are made by Orbit. Your Circle members see the one you pick.</Muted>
+        <Muted>Pictures are made by Teza8. Your Circle members see the one you pick.</Muted>
       </Card>
       <Button title="Done" variant="secondary" onPress={() => router.back()} />
     </Screen>

@@ -1,6 +1,6 @@
 /**
  * Pure helpers for the AI assistant (no network, no native modules), so they are unit-tested.
- * The model runs on the Orbit proxy (Cloudflare Workers AI). The app sends the chat history and
+ * The model runs on the Teza8 proxy (Cloudflare Workers AI). The app sends the chat history and
  * a compact snapshot of its own state; the proxy answers with text and, when needed, an action.
  */
 import { Intent } from './intents'
@@ -9,6 +9,7 @@ import { currentRound, nextCircleEvent, nextPayout, payersForRound, potUsd, roun
 import type { CirclePayment } from './chain/payments'
 import type { PredRound } from './predict'
 import { tokensFor } from './tokens'
+import { APP_NAME } from './config'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -132,7 +133,7 @@ export interface ContextInput {
 const cents = (n: number) => Math.round(n * 100) / 100
 
 /**
- * Snapshot of everything Orbit knows, for the model: the user, wallet, every Circle (terms,
+ * Snapshot of everything Teza8 knows, for the model: the user, wallet, every Circle (terms,
  * members by name, who has paid, what the user put in), prediction rounds, alerts and settings.
  * No keys and no full addresses of other people.
  */
@@ -193,6 +194,8 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
   const next = me ? nextCircleEvent(i.circles, me, now) : null
   const circleName = new Map(i.circles.map((c) => [c.id, c.name]))
   return {
+    // The assistant's server prompt predates the rename; this tells the model what the app is called.
+    app: { name: APP_NAME, note: `This app is called ${APP_NAME} (formerly Orbit). Always call yourself ${APP_NAME}.` },
     user: {
       name: i.userName?.trim() || null,
       walletConnected: !!me,

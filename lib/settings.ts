@@ -1,6 +1,6 @@
 /**
  * Settings shape and the pure migrations applied when stored data is loaded. Unit-tested.
- * Orbit is mainnet-only: settings saved by older builds may carry `network: 'devnet'` (or a
+ * Teza8 is mainnet-only: settings saved by older builds may carry `network: 'devnet'` (or a
  * `widgetCoin` from the build that had a coin picker); both are dropped on load. Circles saved as
  * 'devnet' move to mainnet, and Circles of the retired Test network (ids ending in "test") are dropped.
  */
@@ -14,7 +14,7 @@ export interface Settings {
   notifications: boolean
   /** Read assistant replies aloud with the natural voice from the proxy (Workers AI). */
   voiceReplies: boolean
-  /** What Orbit calls the user ("Good evening, bromo981"). Empty = no name. */
+  /** What Teza8 calls the user ("Good evening, bromo981"). Empty = no name. */
   name: string
   /** Chosen avatar (0..29), or null to use the one derived from the wallet address. */
   avatarId: number | null

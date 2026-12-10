@@ -2,6 +2,7 @@
  * Price alerts on any CoinGecko coin (by id) or any Solana token (by mint, GeckoTerminal
  * onchain price). Pure logic so it is unit-tested; checking and notifying live in services/alerts.ts.
  */
+import { appUrl } from './deeplink'
 export type AlertCondition = 'above' | 'below' | 'move'
 
 export interface PriceAlert {
@@ -93,5 +94,5 @@ export function alertTargets(alerts: PriceAlert[]): { coinIds: string[]; mints: 
 
 /** Deep link a notification opens. */
 export function alertUrl(a: Pick<PriceAlert, 'kind' | 'ref'>): string {
-  return a.kind === 'coin' ? `orbit://coin/${a.ref}` : `orbit://token/${a.ref}`
+  return a.kind === 'coin' ? appUrl(`coin/${a.ref}`) : appUrl(`token/${a.ref}`)
 }

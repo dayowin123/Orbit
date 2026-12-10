@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
-import { OrbitLogo } from '@/components/orbit-logo'
+import { Teza8Logo } from '@/components/teza8-logo'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
 import { Attribution, H2, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
 import { Icon } from '@/components/icon'
@@ -24,7 +24,7 @@ import type { CirclePayment } from '@/lib/chain/payments'
 import type { PredRound } from '@/lib/predict'
 import { loadAddressBook } from '@/services/contacts'
 import { respond } from '@/services/assistant'
-import { askOrbit } from '@/services/ai'
+import { askTeza8 } from '@/services/ai'
 import { speak, stopSpeaking } from '@/services/tts'
 import { clearChat, loadAlerts, loadChat, saveChat } from '@/services/storage'
 import { parseIntent } from '@/lib/intents'
@@ -171,7 +171,7 @@ export default function VoiceScreen() {
         prices: livePrices(),
         contacts: [...new Set(addressBook.map((a) => a.name))],
       })
-      const ai = await askOrbit(settings.proxyUrl, history, context)
+      const ai = await askTeza8(settings.proxyUrl, history, context)
       replyText = ai.reply
       coingecko = ai.usedCoinGecko || mentionsPrice(ai.reply)
       if (ai.intent) {
@@ -260,9 +260,9 @@ export default function VoiceScreen() {
       <View style={{ flex: 1, paddingBottom: keyboard }}>
         {/* Header */}
         <View style={ask.header}>
-          <OrbitLogo size={36} />
+          <Teza8Logo size={36} />
           <View style={{ flex: 1, gap: 1 }}>
-            <H2>Ask Orbit</H2>
+            <H2>Ask Teza8</H2>
             <Muted style={{ fontSize: 12 }} numberOfLines={1}>
               {busy ? 'Thinking…' : listening ? 'Listening…' : 'Coins, your wallet and your Circles'}
             </Muted>
@@ -282,7 +282,7 @@ export default function VoiceScreen() {
         >
           {empty ? (
             <View style={{ alignItems: 'center', gap: space.md, paddingHorizontal: space.sm }}>
-              <OrbitLogo size={56} />
+              <Teza8Logo size={56} />
               <H2 style={{ textAlign: 'center' }}>
                 {settings.name.trim() ? `Hi ${settings.name.trim()}, what can I do?` : 'What can I do for you?'}
               </H2>
@@ -311,7 +311,7 @@ export default function VoiceScreen() {
                 </View>
               ) : (
                 <View key={i} style={ask.assistantRow}>
-                  <OrbitLogo size={28} />
+                  <Teza8Logo size={28} />
                   <View style={{ flexShrink: 1, gap: 4 }}>
                     <View style={[ask.bubble, ask.assistantBubble]}>
                       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{m.content}</Text>
@@ -344,7 +344,7 @@ export default function VoiceScreen() {
           ) : null}
           {busy ? (
             <View style={ask.assistantRow}>
-              <OrbitLogo size={28} />
+              <Teza8Logo size={28} />
               <View style={[ask.bubble, ask.assistantBubble, { paddingVertical: 12 }]}>
                 <ActivityIndicator size="small" color={colors.muted} />
               </View>

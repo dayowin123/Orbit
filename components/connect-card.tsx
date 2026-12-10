@@ -24,7 +24,7 @@ export function ConnectCard({ message }: { message?: string }) {
       </View>
       <Muted>
         {message ??
-          'Orbit uses Mobile Wallet Adapter on Solana mainnet. Your keys stay in your wallet app (Phantom, Solflare, Seed Vault).'}
+          'Teza8 uses Mobile Wallet Adapter on Solana mainnet. Your keys stay in your wallet app (Phantom, Solflare, Seed Vault).'}
       </Muted>
       <Button title={busy ? 'Waiting for your wallet…' : 'Connect wallet'} loading={busy} onPress={connect} />
     </Card>
