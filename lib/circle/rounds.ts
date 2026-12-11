@@ -181,3 +181,48 @@ export function circleEventText(ev: Pick<CircleEvent, 'kind' | 'amountUsd'>): st
   const usd = formatUsd(ev.amountUsd)
   return ev.kind === 'collect' ? `You collect a ${usd} payout` : `Pay your ${usd} share`
 }
+
+/** The next event of each Circle the member is in (today or later), soonest first. Home's dated rows. */
+export function upcomingCircleEvents(
+  circles: Circle[],
+  member: string,
+  now: Date = new Date(),
+  limit = 3,
+): CircleEvent[] {
+  const out: CircleEvent[] = []
+  for (const c of circles) {
+    const ev = nextCircleEvent([c], member, now)
+    if (ev) out.push(ev)
+  }
+  return out.sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, limit)
+}
+
+const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+
+/**
+ * One dated row on Home: the day tile (UTC, like every round date), a title, a subline and the
+ * button. A Circle with no dollar share set never offers "Pay now" and never shows "$0.00".
+ */
+export function circleEventRow(
+  ev: CircleEvent,
+  now: Date = new Date(),
+): { weekday: string; day: string; title: string; subtitle: string; action: 'pay' | 'view' } {
+  const set = ev.amountUsd > 0
+  const usd = formatUsd(ev.amountUsd)
+  const d = daysUntil(ev.date, now)
+  const when = d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`
+  const title =
+    ev.kind === 'collect'
+      ? `Your turn to collect from ${ev.circleName}`
+      : set
+        ? `Pay ${usd} to ${ev.circleName}`
+        : `${ev.circleName} round ${ev.round}`
+  const what = !set ? 'no contribution set' : ev.kind === 'collect' ? `${usd} payout` : `${usd} share`
+  return {
+    weekday: WEEKDAYS[ev.date.getUTCDay()],
+    day: String(ev.date.getUTCDate()),
+    title,
+    subtitle: `Round ${ev.round} · ${what} · ${when}`,
+    action: ev.kind === 'pay' && set ? 'pay' : 'view',
+  }
+}

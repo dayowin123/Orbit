@@ -104,6 +104,8 @@ function Layer({
     opacity: show.value,
   }))
   const line = useAnimatedProps(() => ({ d: geom.value.d, opacity: show.value }))
+  // soft glow under the line (a wide, faint copy of the stroke; SVG blur is not used on Android)
+  const glowLine = useAnimatedProps(() => ({ d: geom.value.d, opacity: 0.22 * show.value }))
   const halo = (offset: number) => {
     'worklet'
     const p = (pulse.value + offset) % 1
@@ -129,6 +131,14 @@ function Layer({
   return (
     <>
       <APath animatedProps={area} fill={`url(#${id}fill)`} stroke="none" />
+      <APath
+        animatedProps={glowLine}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth * 3.2}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
       <APath
         animatedProps={line}
         fill="none"
@@ -181,6 +191,10 @@ export function LiveSparkline({
   changePct,
   width = 112,
   height = 34,
+  strokeWidth = 1.6,
+  dot = 2.8,
+  fill = 0.22,
+  points = 48,
 }: {
   values: number[]
   live: number | null
@@ -188,6 +202,12 @@ export function LiveSparkline({
   changePct?: number | null
   width?: number
   height?: number
+  strokeWidth?: number
+  dot?: number
+  /** top opacity of the gradient fill under the line */
+  fill?: number
+  /** at most this many points are drawn */
+  points?: number
 }) {
   const reduced = useReducedMotion()
   const id = useGradientId()
@@ -195,9 +215,9 @@ export function LiveSparkline({
     () =>
       downsample(
         values.filter((x) => Number.isFinite(x) && x > 0),
-        48,
+        points,
       ),
-    [values],
+    [values, points],
   )
   const head = live ?? base[base.length - 1] ?? 0
   const range = useMemo(() => liveRange([...base, head]), [base, head])
@@ -211,16 +231,24 @@ export function LiveSparkline({
   useEffect(() => {
     pts.value = base
   }, [base, pts])
-  const pad = 4
+  const pad = Math.max(4, dot * 1.6)
   const geom = useDerivedValue(() => tailLine(pts.value, headV.value, minV.value, maxV.value, width, height, pad))
-  if (base.length < 2) return null
+  if (base.length < 2 || !(width > 0)) return null
   return (
-    <Svg width={width} height={height} accessibilityLabel={`Live 7-day line, ${up ? 'up' : 'down'}`}>
+    <Svg width={width} height={height} accessibilityLabel={`Live line, ${up ? 'up' : 'down'}`}>
       <Defs>
-        <Defs2 id={`${id}g`} color={colors.green} fill={0.22} />
-        <Defs2 id={`${id}r`} color={colors.red} fill={0.22} />
+        <Defs2 id={`${id}g`} color={colors.green} fill={fill} />
+        <Defs2 id={`${id}r`} color={colors.red} fill={fill} />
       </Defs>
-      <DirectionalLayers geom={geom} dir={dir} pulse={pulse} id={id} bottom={height} strokeWidth={1.6} dot={2.8} />
+      <DirectionalLayers
+        geom={geom}
+        dir={dir}
+        pulse={pulse}
+        id={id}
+        bottom={height}
+        strokeWidth={strokeWidth}
+        dot={dot}
+      />
     </Svg>
   )
 }

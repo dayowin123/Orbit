@@ -9,7 +9,7 @@ import { hasLiveFeed } from '@/lib/live'
 import { formatUsd } from '@/lib/pricing'
 import { LiveSparkline } from './live-chart'
 import { RollingPrice } from './rolling-price'
-import { Sparkline } from './sparkline'
+import { DrawIn } from './motion'
 import { Change, Muted, Num, Row, SectionHeader, Text } from './ui'
 
 /**
@@ -23,23 +23,29 @@ type StripRow = NonNullable<ReturnType<typeof useStripMarkets>['data']>[number]
  * ~2.5 s while the card is on screen, its digits roll, and the 7-day line's tail glides to the
  * live price with a glowing dot. Falls back to the CoinGecko price when the feed is down.
  */
-function LiveMarketValue({ m }: { m: StripRow }) {
+function LiveMarketValue({ m, index }: { m: StripRow; index: number }) {
   const ref = useRef<HostInstance>(null)
   const onScreen = useOnScreen(ref)
   const { ticks, failing } = useLiveTicks(m.id, onScreen)
   const live = !failing && ticks.length ? ticks[ticks.length - 1].v : (m.current_price ?? null)
   return (
     <View ref={ref} collapsable={false} style={{ gap: 4 }}>
-      {live != null ? <RollingPrice text={formatUsd(live)} size={15} /> : <Num style={{ fontWeight: '600' }}>—</Num>}
+      {live != null ? (
+        <RollingPrice text={formatUsd(live)} size={15} flash />
+      ) : (
+        <Num style={{ fontWeight: '600' }}>—</Num>
+      )}
       <Change pct={m.price_change_percentage_24h} />
       {m.sparkline_in_7d?.price ? (
-        <LiveSparkline
-          values={m.sparkline_in_7d.price}
-          live={live}
-          changePct={m.price_change_percentage_24h}
-          width={112}
-          height={34}
-        />
+        <DrawIn width={112} height={38} delay={index * 90}>
+          <LiveSparkline
+            values={m.sparkline_in_7d.price}
+            live={live}
+            changePct={m.price_change_percentage_24h}
+            width={112}
+            height={38}
+          />
+        </DrawIn>
       ) : null}
     </View>
   )
@@ -60,7 +66,7 @@ export function MarketsStrip() {
       >
         {rows.length === 0
           ? [0, 1, 2].map((i) => <View key={i} style={[card, { opacity: 0.5 }]} />)
-          : rows.map((m) => (
+          : rows.map((m, i) => (
               <Pressable
                 key={m.id}
                 accessibilityRole="button"
@@ -75,7 +81,7 @@ export function MarketsStrip() {
                   <Text style={{ fontWeight: '600', fontSize: 13 }}>{m.symbol.toUpperCase()}</Text>
                 </Row>
                 {hasLiveFeed(m.id) ? (
-                  <LiveMarketValue m={m} />
+                  <LiveMarketValue m={m} index={i} />
                 ) : (
                   <>
                     <Num style={{ fontWeight: '600' }} numberOfLines={1}>
@@ -83,7 +89,15 @@ export function MarketsStrip() {
                     </Num>
                     <Change pct={m.price_change_percentage_24h} />
                     {m.sparkline_in_7d?.price ? (
-                      <Sparkline values={m.sparkline_in_7d.price} width={112} height={34} />
+                      <DrawIn width={112} height={38} delay={i * 90}>
+                        <LiveSparkline
+                          values={m.sparkline_in_7d.price}
+                          live={m.current_price ?? null}
+                          changePct={m.price_change_percentage_24h}
+                          width={112}
+                          height={38}
+                        />
+                      </DrawIn>
                     ) : null}
                   </>
                 )}

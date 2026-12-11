@@ -127,3 +127,16 @@ export function parseInviteUrl(input: string): Circle {
   if (!params.d) throw new Error('Invite link has no Circle data')
   return decodeInvite(params.d)
 }
+
+/**
+ * Invite links for the Circle screen, or null when this Circle can't be shared by invite (for
+ * example a Circle saved by an older build with no dollar share set): never throws, so the screen
+ * still opens.
+ */
+export function safeInviteLinks(c: Circle, base: string): { invite: string; share: string } | null {
+  try {
+    return { invite: buildInviteUrl(c), share: buildShareUrl(c, base) }
+  } catch {
+    return null
+  }
+}

@@ -18,6 +18,7 @@ import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
 import { useCircleMeta, useCirclePayments, useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
+import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { Lively, PopIn, Reveal } from '@/components/motion'
 import { avatarForAddress, resolveAvatar } from '@/lib/avatars'
 import { useSettings } from '@/components/settings-provider'
@@ -139,6 +140,7 @@ export default function CirclesScreen() {
     <Screen>
       <Reveal index={0}>
         <ScreenHeader
+          logo
           title="Circles"
           subtitle="Save together in dollars. Everyone pays the same share each round; members take turns collecting the payout."
         />
@@ -147,18 +149,7 @@ export default function CirclesScreen() {
       {circles.length === 0 ? (
         <Reveal index={1}>
           <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
-            <View
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: 28,
-                backgroundColor: colors.accentSoft,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Icon name="circles" size={26} color={colors.accent} />
-            </View>
+            <FocusedTeza8Logo size={56} />
             <H2>No Circles yet</H2>
             <Muted style={{ textAlign: 'center' }}>
               Start one with friends or family and share the invite. Circles you are added to appear here by themselves.

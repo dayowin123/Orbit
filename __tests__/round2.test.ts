@@ -17,6 +17,7 @@ const DEFAULTS: Settings = {
   widgetShowBalance: true,
   widgetShowCircle: true,
   nudges: true,
+  moneyAlerts: true,
 }
 
 describe('mainnet only', () => {

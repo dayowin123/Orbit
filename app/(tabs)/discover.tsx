@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, RefreshControl, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TopGlow } from '@/components/top-glow'
 import {
   Attribution,
   Body,
@@ -89,6 +90,7 @@ export default function DiscoverScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <TopGlow />
       <KeyboardAwareScrollView
         contentContainerStyle={[styles.body, { gap: space.lg }]}
         refreshControl={
@@ -104,7 +106,7 @@ export default function DiscoverScreen() {
         }
       >
         <Reveal index={0}>
-          <ScreenHeader title="Discover" />
+          <ScreenHeader title="Discover" logo />
         </Reveal>
         <Reveal index={1}>
           <Field

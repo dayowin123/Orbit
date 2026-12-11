@@ -27,6 +27,8 @@ export interface Settings {
   widgetShowCircle: boolean
   /** Smart nudges: up to two friendly local notifications a day (market moves, Circles, predictions). */
   nudges: boolean
+  /** "Money received" alerts when the wallet's SOL or token balance goes up (any sender). */
+  moneyAlerts: boolean
 }
 
 export const MAX_NAME_LENGTH = 24
@@ -56,6 +58,7 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
     widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
     widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
     nudges: typeof s.nudges === 'boolean' ? s.nudges : defaults.nudges,
+    moneyAlerts: typeof s.moneyAlerts === 'boolean' ? s.moneyAlerts : defaults.moneyAlerts,
   }
 }
 

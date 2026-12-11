@@ -299,3 +299,29 @@ export function AnimatedGreeting({
     </View>
   )
 }
+
+/**
+ * Draws a chart in from left to right each time its screen is focused (the line, its fill and the
+ * pulsing dot appear as the reveal passes). Instant with reduce motion on.
+ */
+export function DrawIn({
+  width,
+  height,
+  delay = 0,
+  duration = 1100,
+  children,
+}: {
+  width: number
+  height: number
+  delay?: number
+  duration?: number
+  children: ReactNode
+}) {
+  const p = useEntrance(delay, duration)
+  const a = useAnimatedStyle(() => ({ width: Math.max(0, Math.min(1, p.value)) * width }))
+  return (
+    <Animated.View style={[{ height, overflow: 'hidden' }, a]}>
+      <View style={{ width, height }}>{children}</View>
+    </Animated.View>
+  )
+}

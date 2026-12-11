@@ -7,8 +7,7 @@ import { ConnectCard } from '@/components/connect-card'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
 import { useProfile } from '@/services/profile'
-import { upsertCircle } from '@/services/storage'
-import { fetchCircle, joinCircle } from '@/services/circle-sync'
+import { fetchCircle, joinCircle, restoreCircleFromInvite } from '@/services/circle-sync'
 import { describeWalletError, useSignText } from '@/services/wallet'
 import { decodeInvite } from '@/lib/circle/invite'
 import { potUsd, roundDueDate } from '@/lib/circle/rounds'
@@ -71,7 +70,7 @@ export default function JoinScreen() {
     setProblem(null)
     try {
       if (isMember) {
-        await upsertCircle(c)
+        await restoreCircleFromInvite(c)
         return done(c.id)
       }
       const s = await joinCircle(c.id, me, { name: profile.name, avatar: profile.avatar }, sign)

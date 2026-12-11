@@ -12,7 +12,7 @@ import { useSettings } from '@/components/settings-provider'
 import { tokensFor } from '@/lib/tokens'
 import { APP_NAME, APP_TAGLINE, DEFAULT_PROXY_URL } from '@/lib/config'
 import { Teza8Wordmark } from '@/components/teza8-logo'
-import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
+import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { Reveal } from '@/components/motion'
 import { Settings } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
@@ -25,6 +25,7 @@ import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
 import { cancelPendingNudges, requestNudgePermission } from '@/services/nudges'
+import { ensureNotificationPermission } from '@/services/notifications'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
 const COINGECKO_URL = 'https://www.coingecko.com/en/api'
@@ -190,6 +191,27 @@ function SettingsBody() {
               />
             }
           />
+          <ListRow
+            icon="wallet"
+            title="Money received"
+            subtitle="Tells you when SOL or a token lands in your wallet, from anyone"
+            right={
+              <Toggle
+                value={settings.moneyAlerts}
+                onChange={async (v) => {
+                  await update({ moneyAlerts: v })
+                  if (v) {
+                    const ok = await ensureNotificationPermission().catch(() => false)
+                    if (!ok)
+                      Alert.alert(
+                        'Notifications are off',
+                        'Allow notifications for Teza8 in your phone settings to hear when money lands.',
+                      )
+                  }
+                }}
+              />
+            }
+          />
           <ListRow icon="check" title="Check payments now" loading={checking} onPress={checkPayments} />
         </ListSection>
       </Reveal>
@@ -317,7 +339,7 @@ function SettingsBody() {
           style={{ alignItems: 'center', gap: 6, marginTop: space.sm }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <AnimatedTeza8Logo size={24} />
+            <FocusedTeza8Logo size={24} />
             <Teza8Wordmark size={18} />
           </View>
           <Muted style={{ textAlign: 'center' }}>{APP_TAGLINE}</Muted>

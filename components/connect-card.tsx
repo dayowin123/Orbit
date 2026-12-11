@@ -1,7 +1,7 @@
 import { View } from 'react-native'
 import { Button, Card, ErrorCard, H2, Muted } from './ui'
-import { Icon } from './icon'
-import { colors, space } from '@/constants/theme'
+import { FocusedTeza8Logo } from './teza8-logo-animated'
+import { space } from '@/constants/theme'
 import { useWalletConnect } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
 
@@ -20,7 +20,7 @@ export function ConnectCard({ message }: { message?: string }) {
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <Icon name="wallet" size={20} color={colors.accent} />
+        <FocusedTeza8Logo size={26} />
         <H2>Connect your wallet</H2>
       </View>
       <Muted>

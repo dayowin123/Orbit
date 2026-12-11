@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { useIsFocused } from 'expo-router'
 import Animated, {
   cancelAnimation,
   Easing,
@@ -135,6 +136,8 @@ function LoopRings({ clock, phase, background }: { clock: SharedValue<number>; p
  * spring, and the whole icon shakes and squashes from the impact.
  * `intro` (splash): the rings first draw themselves in and link, then the loop takes over.
  * `phase` (0..1) shifts where in the loop it starts; by default the first split comes about 1 s in.
+ * `paused` rests the 8 (used to stop the loop while its screen is not in view, see FocusedTeza8Logo);
+ * `loopMs` speeds the loop up (Ask's orb while thinking). Any size works, from 18 px to the big orb.
  * With reduce motion on, the still logo is drawn.
  */
 export function AnimatedTeza8Logo({
@@ -142,11 +145,15 @@ export function AnimatedTeza8Logo({
   background = true,
   variant = 'idle',
   phase = 0.35,
+  paused = false,
+  loopMs = MARK_LOOP_MS,
 }: {
   size?: number
   background?: boolean
   variant?: 'intro' | 'idle'
   phase?: number
+  paused?: boolean
+  loopMs?: number
 }) {
   const reduced = useReducedMotion()
   const gid = `tz8a${useId().replace(/[^a-zA-Z0-9]/g, '')}`
@@ -155,8 +162,13 @@ export function AnimatedTeza8Logo({
   const [introDone, setIntroDone] = useState(variant !== 'intro')
   useEffect(() => {
     if (reduced) return
+    if (paused) {
+      cancelAnimation(clock)
+      clock.value = 0
+      return
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
-    const loop = withRepeat(withTiming(1, { duration: MARK_LOOP_MS, easing: Easing.linear }), -1, false)
+    const loop = withRepeat(withTiming(1, { duration: loopMs, easing: Easing.linear }), -1, false)
     clock.value = 0
     if (variant === 'intro') {
       t.value = 0
@@ -170,7 +182,7 @@ export function AnimatedTeza8Logo({
       if (timer) clearTimeout(timer)
       cancelAnimation(clock)
     }
-  }, [reduced, variant, t, clock])
+  }, [reduced, variant, t, clock, paused, loopMs])
   const tile = useAnimatedProps(() => {
     const p = easeOutCubic(seg(t.value, 0, 0.3))
     const s = 0.86 + 0.14 * p
@@ -211,4 +223,14 @@ export function AnimatedTeza8Logo({
       </Svg>
     </Animated.View>
   )
+}
+
+/**
+ * The living 8 inside a screen: loops while its screen is focused and rests when another tab or
+ * screen is on top (saves battery, and the split replays as you come back). Needs navigation, so
+ * the splash (outside the navigator) uses AnimatedTeza8Logo directly.
+ */
+export function FocusedTeza8Logo(props: Omit<Parameters<typeof AnimatedTeza8Logo>[0], 'paused'>) {
+  const focused = useIsFocused()
+  return <AnimatedTeza8Logo {...props} paused={!focused} />
 }

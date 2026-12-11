@@ -19,6 +19,7 @@ import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
 import { registerBackgroundTask } from '@/services/background'
 import { checkAlerts } from '@/services/alerts'
+import { checkMoneyReceived } from '@/services/money-watch'
 import { markAppOpened, maybeAskNudgePermission } from '@/services/nudges'
 import { refreshWidget } from '@/widget/update'
 import { useSettings } from '@/components/settings-provider'
@@ -53,7 +54,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="circle/new" options={{ title: 'New Circle' }} />
-        <Stack.Screen name="circle/[id]" options={{ title: 'Circle' }} />
+        <Stack.Screen name="circle/[id]" options={{ title: 'Circle', headerShown: false }} />
         <Stack.Screen name="join" options={{ title: 'Join a Circle' }} />
         <Stack.Screen name="confirm" options={{ title: 'Confirm payment', presentation: 'modal' }} />
         <Stack.Screen name="scan" options={{ title: 'Scan QR' }} />
@@ -165,6 +166,25 @@ function Boot() {
   useEffect(() => {
     refreshWidget().catch(() => {})
   }, [address, circles])
+
+  // Money received: check balances when the wallet connects, when Teza8 comes to the front and
+  // every 2 minutes while it is open (the background task covers the rest).
+  useEffect(() => {
+    if (!address) return
+    // the connected address is persisted by WalletSync; give it a moment before the first read
+    const first = setTimeout(() => checkMoneyReceived().catch(() => 0), 1500)
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') checkMoneyReceived().catch(() => 0)
+    }, 120_000)
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') checkMoneyReceived().catch(() => 0)
+    })
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+      sub.remove()
+    }
+  }, [address])
 
   return null
 }

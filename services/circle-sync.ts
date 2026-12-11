@@ -3,6 +3,7 @@ import { appUrl } from '@/lib/deeplink'
 import { Circle } from '@/lib/circle/types'
 import {
   describeEvent,
+  freshAddedEvents,
   joinMessage,
   MemberProfile,
   mergeSync,
@@ -11,7 +12,15 @@ import {
   SyncedCircle,
 } from '@/lib/circle/sync'
 import { shortAddress } from '@/lib/address'
-import { loadCircles, loadLabels, loadSettings, saveCircles } from './storage'
+import {
+  clearCircleDeleted,
+  loadCircles,
+  loadDeletedCircles,
+  loadLabels,
+  loadSettings,
+  markCircleDeleted,
+  saveCircles,
+} from './storage'
 import { notifyNow } from './notifications'
 
 /** Only public data: host tokens (random, not wallet keys), member names/avatars, activity. */
@@ -19,6 +28,7 @@ const K = {
   tokens: 'orbit.hostTokens.v1',
   meta: 'orbit.circleMeta.v1',
   known: 'orbit.circleKnown.v1',
+  announced: 'teza8.circleAnnounced.v1',
 }
 
 export interface CircleMeta {
@@ -67,7 +77,9 @@ async function call<T>(path: string, init?: { method: 'POST'; body: unknown }, t
       signal: ctl.signal,
     })
     const body = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error((body as any)?.error || `Circle sync error ${res.status}`)
+    // The deployed Worker still says "Orbit" in a few messages; show the app's name.
+    if (!res.ok)
+      throw new Error(String((body as any)?.error || `Circle sync error ${res.status}`).replace(/\bOrbit\b/g, 'Teza8'))
     return body as T
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw new Error('Circle sync timed out. Check your connection.')
@@ -144,6 +156,8 @@ export async function joinCircle(
 ): Promise<SyncedCircle> {
   const ts = Math.floor(Date.now() / 1000)
   const sig = await sign(joinMessage(id, address, ts))
+  // Joining on purpose (from an invite) brings back a Circle deleted on this phone.
+  await clearCircleDeleted(id)
   const raw = await call<unknown>('/circles/join', {
     method: 'POST',
     body: { id, address, ts, sig, name: profile.name, avatar: profile.avatar },
@@ -154,6 +168,30 @@ export async function joinCircle(
   await saveMeta(s)
   await rememberMembers(s.circle)
   return s
+}
+
+/**
+ * Deletes a Circle from this phone for good. The hub has no leave/delete call (and the Worker is
+ * not changed), so the Circle stays listed there; a tombstone keeps every sync, list and
+ * notification from bringing it back. Joining again from an invite clears the tombstone.
+ */
+export async function deleteCircleOnPhone(id: string) {
+  await markCircleDeleted(id)
+  const all = await loadCircles()
+  await saveCircles(all.filter((c) => c.id !== id))
+  const known = await readJson<Record<string, string[]>>(K.known, {})
+  delete known[id]
+  await writeJson(K.known, known)
+  const meta = await loadCircleMeta()
+  delete meta[id]
+  await writeJson(K.meta, meta)
+}
+
+/** The user opens a Circle from an invite while it is already theirs: undelete it and save it. */
+export async function restoreCircleFromInvite(c: Circle) {
+  await clearCircleDeleted(c.id)
+  await saveLocal(c)
+  await rememberMembers(c)
 }
 
 let running: Promise<number> | null = null
@@ -181,11 +219,13 @@ export function syncCircles(
     const res = await call<{ circles: unknown[] }>(`/circles/mine?w=${encodeURIComponent(me)}`)
     const server = (res.circles ?? []).map(parseSynced).filter((x): x is SyncedCircle => !!x)
     const known = await readJson<Record<string, string[]>>(K.known, {})
-    const merged = mergeSync(await loadCircles(), known, server, me)
+    // Re-read: a Circle may have been deleted while the request was in flight.
+    const gone = await loadDeletedCircles()
+    const merged = mergeSync(await loadCircles(), known, server, me, gone)
     await saveCircles(merged.circles)
     await writeJson(K.known, merged.known)
     const allMeta = await loadCircleMeta()
-    for (const s of server)
+    for (const s of server.filter((x) => !gone.includes(x.circle.id)))
       allMeta[s.circle.id] = {
         host: s.host,
         version: s.version,
@@ -194,10 +234,14 @@ export function syncCircles(
         syncedAt: Date.now(),
       }
     await writeJson(K.meta, allMeta)
+    const announced = await readJson<string[]>(K.announced, [])
+    const events = freshAddedEvents(merged.events, announced, gone)
+    const added = merged.events.filter((e) => e.kind === 'added').map((e) => (e as { circle: Circle }).circle.id)
+    if (added.length) await writeJson(K.announced, [...new Set([...announced, ...added])].slice(-500))
     if (opts.notify === false) return 0
     const labels = await loadLabels()
     let shown = 0
-    for (const e of merged.events) {
+    for (const e of events) {
       const circleId = e.kind === 'removed' ? e.circleId : e.circle.id
       const profiles = allMeta[circleId]?.profiles ?? {}
       const nameOf = (a: string) => labels[a] || profiles[a]?.name || shortAddress(a)

@@ -97,6 +97,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
   let recipient: string | null = null
   if (!circle) problem = 'Circle not found on this phone'
   else if (!circle.members.includes(me)) problem = 'Your connected wallet is not a member of this Circle'
+  else if (!(circle.amountUsd > 0)) problem = 'This Circle has no dollar share set, so there is nothing to pay'
   else {
     recipient = recipientForRound(circle, round)
     if (recipient === me) problem = 'You collect this round, so there is nothing to pay'

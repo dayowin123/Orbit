@@ -1,35 +1,31 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import {
-  Attribution,
-  Body,
-  Button,
-  Card,
-  Change,
-  Display,
-  Muted,
-  Num,
-  Row,
-  SectionHeader,
-  styles,
-  Text,
-} from '@/components/ui'
+import { TopGlow } from '@/components/top-glow'
+import { Attribution, Body, Button, Card, Change, Muted, Num, Row, SectionHeader, styles, Text } from '@/components/ui'
 import { Icon, IconName } from '@/components/icon'
 import { ConnectCard } from '@/components/connect-card'
 import { MarketsStrip } from '@/components/markets-strip'
 import { NamePrompt } from '@/components/name-prompt'
 import { AnimatedGreeting, LivelyAvatar, PopIn, PulseRing, Reveal } from '@/components/motion'
-import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
+import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { colors, radius, space } from '@/constants/theme'
-import { useCircles, useGenesis, useMarket, usePortfolio, useStripMarkets, useWalletAddress } from '@/services/hooks'
+import {
+  useCircles,
+  useCoinMarkets,
+  useMarket,
+  usePortfolio,
+  useStripMarkets,
+  useWalletAddress,
+} from '@/services/hooks'
+import { WalletCard } from '@/components/wallet-card'
+import { RollingPrice } from '@/components/rolling-price'
 import { useProfile } from '@/services/profile'
-import { circleEventText, daysUntil, nextCircleEvent } from '@/lib/circle/rounds'
+import { circleEventRow, upcomingCircleEvents } from '@/lib/circle/rounds'
 import { formatUsd, usd24hChange, usdPrice } from '@/lib/pricing'
 import { greetingParts } from '@/lib/greeting'
 import { tokensFor } from '@/lib/tokens'
-import { shortAddress } from '@/lib/address'
 
 /** Greeting text that follows the phone's clock (re-checked every minute). */
 function useGreeting(name: string) {
@@ -72,14 +68,15 @@ export default function HomeScreen() {
   const portfolio = usePortfolio()
   const market = useMarket()
   const strip = useStripMarkets()
-  const genesis = useGenesis()
   const { circles } = useCircles()
   const hello = useGreeting(profile.name)
-  const ev = address ? nextCircleEvent(circles, address) : null
-  const days = ev ? daysUntil(ev.date) : null
+  const events = address ? upcomingCircleEvents(circles, address) : []
+  const payMarkets = useCoinMarkets(tokensFor().map((t) => t.coingeckoId))
+  const payIcons = new Map((payMarkets.data ?? []).map((m) => [m.id, m.image]))
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
+      <TopGlow />
       <NamePrompt visible={profile.needsNamePrompt} onSave={profile.setName} onSkip={profile.skipNamePrompt} />
       <ScrollView
         contentContainerStyle={[styles.body, { paddingBottom: 48, gap: space.lg }]}
@@ -97,7 +94,7 @@ export default function HomeScreen() {
       >
         <Row style={{ alignItems: 'center', gap: space.md }}>
           <PopIn>
-            <AnimatedTeza8Logo size={34} variant="idle" />
+            <FocusedTeza8Logo size={40} variant="idle" />
           </PopIn>
           <View style={{ flex: 1 }}>
             <AnimatedGreeting prefix={hello.prefix} name={hello.name} />
@@ -119,51 +116,7 @@ export default function HomeScreen() {
           </PopIn>
         </Row>
 
-        <Reveal index={1}>
-          {!address ? (
-            <ConnectCard />
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Wallet value. Open holdings"
-              onPress={() => router.push('/profile')}
-              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-            >
-              <Card style={{ gap: space.xs }}>
-                <Row>
-                  <Muted>Wallet value</Muted>
-                  <Row style={{ gap: space.sm }}>
-                    {genesis.data?.length ? (
-                      <Row style={{ gap: 4 }}>
-                        <Icon name="shield" size={14} color={colors.amber} />
-                        <Text style={{ fontSize: 12, color: colors.amber, fontWeight: '500' }}>Seeker Genesis</Text>
-                      </Row>
-                    ) : null}
-                    <Muted>{shortAddress(address)}</Muted>
-                  </Row>
-                </Row>
-                <Display>
-                  {portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}
-                </Display>
-                {portfolio.data && portfolio.data.totalUsd > 0 ? (
-                  <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
-                    <Num style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red, fontSize: 13 }}>
-                      {portfolio.data.change24hUsd >= 0 ? '+' : '−'}
-                      {formatUsd(Math.abs(portfolio.data.change24hUsd))}
-                    </Num>
-                    <Change pct={portfolio.data.change24hPct} />
-                    <Muted>24h</Muted>
-                  </Row>
-                ) : null}
-                {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
-                <Row style={{ justifyContent: 'flex-start', gap: 2, marginTop: 2 }}>
-                  <Text style={{ fontSize: 12, color: colors.accent, fontWeight: '500' }}>Holdings</Text>
-                  <Icon name="chevronRight" size={14} color={colors.accent} />
-                </Row>
-              </Card>
-            </Pressable>
-          )}
-        </Reveal>
+        <Reveal index={1}>{!address ? <ConnectCard /> : <WalletCard address={address} />}</Reveal>
 
         <Reveal index={2}>
           <Row style={{ gap: space.sm }}>
@@ -180,45 +133,75 @@ export default function HomeScreen() {
 
         <Reveal index={4} style={{ gap: space.sm }}>
           <SectionHeader title="Next in your Circles" action="All" onAction={() => router.push('/circles')} />
-          <Card>
+          <Card style={{ padding: 0, gap: 0 }}>
             {!address ? (
-              <Muted>Connect a wallet to see your Circles.</Muted>
-            ) : ev ? (
-              <>
-                <Muted>
-                  {ev.circleName} · round {ev.round} ·{' '}
-                  {days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}
-                </Muted>
-                <Body style={{ fontWeight: '600' }}>{circleEventText(ev)}</Body>
-                <Button
-                  title={ev.kind === 'pay' && ev.amountUsd > 0 ? 'Pay now' : 'View Circle'}
-                  variant={ev.kind === 'pay' && ev.amountUsd > 0 ? 'primary' : 'secondary'}
-                  onPress={() => router.push(`/circle/${ev.circleId}`)}
-                />
-              </>
+              <View style={{ padding: space.lg }}>
+                <Muted>Connect a wallet to see your Circles.</Muted>
+              </View>
+            ) : events.length ? (
+              events.map((ev, i) => {
+                const row = circleEventRow(ev)
+                return (
+                  <Pressable
+                    key={ev.circleId}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${row.title}. ${row.subtitle}`}
+                    onPress={() => router.push(`/circle/${ev.circleId}`)}
+                    style={({ pressed }) => [home.event, i > 0 && home.eventDivider, pressed && { opacity: 0.85 }]}
+                  >
+                    <View style={home.dateTile}>
+                      <Text style={home.dateDay}>{row.weekday}</Text>
+                      <Text style={home.dateNum}>{row.day}</Text>
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
+                        {row.title}
+                      </Text>
+                      <Muted numberOfLines={1}>{row.subtitle}</Muted>
+                    </View>
+                    <View style={[home.eventBtn, row.action === 'pay' ? home.eventPay : home.eventView]}>
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: '600',
+                          color: row.action === 'pay' ? colors.onAccent : colors.text,
+                        }}
+                      >
+                        {row.action === 'pay' ? 'Pay now' : 'View'}
+                      </Text>
+                    </View>
+                  </Pressable>
+                )
+              })
             ) : (
-              <>
+              <View style={{ padding: space.lg, gap: space.sm }}>
                 <Muted>No upcoming Circle rounds.</Muted>
                 <Button title="Start a Circle" variant="secondary" onPress={() => router.push('/circle/new')} />
-              </>
+              </View>
             )}
           </Card>
         </Reveal>
 
         <Reveal index={5} style={{ gap: space.sm }}>
           <SectionHeader title="Pay-with prices" action="All prices" onAction={() => router.push('/prices')} />
-          <Card style={{ gap: space.md }}>
-            {tokensFor().map((t) => {
+          <Card style={{ gap: 0, paddingVertical: space.xs }}>
+            {tokensFor().map((t, i) => {
               const p = market.data ? usdPrice(market.data, t.coingeckoId) : null
               const ch = market.data ? usd24hChange(market.data, t.coingeckoId) : null
+              const img = payIcons.get(t.coingeckoId)
               return (
-                <Row key={t.symbol}>
-                  <View>
+                <Row key={t.symbol} style={[{ paddingVertical: 10, gap: 11 }, i > 0 && home.eventDivider]}>
+                  {img ? (
+                    <Image source={{ uri: img }} style={home.coin} accessibilityIgnoresInvertColors />
+                  ) : (
+                    <View style={[home.coin, { backgroundColor: colors.cardAlt }]} />
+                  )}
+                  <View style={{ flex: 1 }}>
                     <Body style={{ fontWeight: '600' }}>{t.symbol}</Body>
                     <Muted>{t.name}</Muted>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Num>{p !== null ? formatUsd(p) : '…'}</Num>
+                    {p !== null ? <RollingPrice text={formatUsd(p)} size={15} weight="semibold" flash /> : <Num>…</Num>}
                     <Change pct={ch} />
                   </View>
                 </Row>
@@ -232,3 +215,15 @@ export default function HomeScreen() {
     </SafeAreaView>
   )
 }
+
+const home = StyleSheet.create({
+  event: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: 14 },
+  eventDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  dateTile: { width: 44, alignItems: 'center', borderRadius: 11, backgroundColor: colors.cardAlt, paddingVertical: 6 },
+  dateDay: { fontSize: 10, letterSpacing: 0.8, color: colors.muted, fontWeight: '500' },
+  dateNum: { fontSize: 17, lineHeight: 21, fontWeight: '700' },
+  eventBtn: { paddingVertical: 8, paddingHorizontal: 13, borderRadius: 10 },
+  eventPay: { backgroundColor: colors.accent },
+  eventView: { backgroundColor: colors.cardAlt },
+  coin: { width: 30, height: 30, borderRadius: 15 },
+})

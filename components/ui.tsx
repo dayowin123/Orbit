@@ -19,6 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/theme'
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
 import { Icon, IconName } from './icon'
+import { TopGlow } from './top-glow'
+import { FocusedTeza8Logo } from './teza8-logo-animated'
 import { emitInputFocus, onInputFocus, useKeyboard } from '@/services/keyboard'
 
 /**
@@ -125,6 +127,7 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
   const body = <View style={styles.body}>{children}</View>
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+      <TopGlow />
       {scroll ? <KeyboardAwareScrollView>{body}</KeyboardAwareScrollView> : body}
     </SafeAreaView>
   )
@@ -322,10 +325,22 @@ export function Pill({ label, tint = colors.accent, icon }: { label: string; tin
 }
 
 /** Tab screen title: H1 with an optional action on the right and a subtitle under it. */
-export function ScreenHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+export function ScreenHeader({
+  title,
+  subtitle,
+  right,
+  logo,
+}: {
+  title: string
+  subtitle?: string
+  right?: ReactNode
+  /** Show the living Teza8 8 before the title (tab screens). */
+  logo?: boolean
+}) {
   return (
     <View style={{ gap: 2 }}>
-      <Row>
+      <Row style={{ justifyContent: 'flex-start', gap: space.md }}>
+        {logo ? <FocusedTeza8Logo size={30} /> : null}
         <H1 style={{ flex: 1 }}>{title}</H1>
         {right}
       </Row>

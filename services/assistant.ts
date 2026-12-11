@@ -99,7 +99,9 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
       const pool = findCircle(ctx.circles, intent.circle).filter((c) => c.members.includes(me))
       const owed = pool
         .map((c) => ({ c, info: currentRound(c) }))
-        .filter(({ c, info }) => info.stage !== 'completed' && payersForRound(c, info.round).includes(me))
+        .filter(
+          ({ c, info }) => c.amountUsd > 0 && info.stage !== 'completed' && payersForRound(c, info.round).includes(me),
+        )
         .sort((a, b) => a.info.dueDate.getTime() - b.info.dueDate.getTime())
       if (!pool.length)
         return say(
@@ -107,7 +109,12 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
             ? `I couldn't find a Circle called ${intent.circle} that you're in.`
             : "You're not in any Circles yet.",
         )
-      if (!owed.length) return say("You collect this round, so there's nothing to pay right now.")
+      if (!owed.length)
+        return say(
+          pool.every((c) => !(c.amountUsd > 0))
+            ? 'That Circle has no dollar share set, so there is nothing to pay.'
+            : "You collect this round, so there's nothing to pay right now.",
+        )
       if (owed.length > 1 && !intent.circle)
         return say(
           `You're in ${owed.length} Circles: ${owed.map((o) => o.c.name).join(', ')}. Say "pay my ${owed[0].c.name} circle".`,

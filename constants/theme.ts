@@ -1,12 +1,13 @@
 /**
  * Teza8 design tokens. One accent colour; green and red are used only for price changes
- * (and paid / failed states). Neutral, slightly warm greys so the app reads as a finance tool.
+ * (and paid / failed states). Dark neutral greys so the app reads as a finance tool; every screen
+ * carries one faint blue/violet glow at the top (components/top-glow.tsx).
  */
 export const colors = {
-  bg: '#0B0C0E',
-  card: '#141519',
-  cardAlt: '#1B1D22',
-  border: '#25282F',
+  bg: '#0B0B0E',
+  card: '#16171C',
+  cardAlt: '#1E1F25',
+  border: '#24252C',
   text: '#ECEDEF',
   muted: '#8C9099',
   faint: '#5C616B',

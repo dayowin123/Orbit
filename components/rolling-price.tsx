@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated, {
   Easing,
@@ -9,7 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { colors, fonts } from '@/constants/theme'
-import { priceChars } from '@/lib/live'
+import { priceChars, priceValue } from '@/lib/live'
 import { Text } from './ui'
 
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
@@ -72,13 +72,18 @@ export function RollingPrice({
   size = 22,
   color = colors.text,
   weight = 'semibold',
+  flash = false,
 }: {
   text: string
   size?: number
   color?: string
   weight?: 'medium' | 'semibold' | 'bold'
+  /** Briefly tint the number green when it ticks up and red when it ticks down. */
+  flash?: boolean
 }) {
   const reduced = useReducedMotion()
+  const tint = useTickFlash(text, flash)
+  color = tint ?? color
   const lineHeight = Math.round(size * 1.25)
   const fontFamily = fonts[weight]
   const chars = priceChars(text)
@@ -106,4 +111,20 @@ export function RollingPrice({
       })}
     </View>
   )
+}
+
+/** Green for ~650 ms after the value rises, red after it falls, then back to normal. */
+function useTickFlash(text: string, on: boolean): string | null {
+  const prev = useRef<number | null>(priceValue(text))
+  const [tint, setTint] = useState<string | null>(null)
+  useEffect(() => {
+    const v = priceValue(text)
+    const p = prev.current
+    prev.current = v
+    if (!on || v === null || p === null || v === p) return
+    setTint(v > p ? colors.green : colors.red)
+    const t = setTimeout(() => setTint(null), 650)
+    return () => clearTimeout(t)
+  }, [text, on])
+  return tint
 }

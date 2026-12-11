@@ -6,6 +6,8 @@ import type { WidgetCoinRow } from '@/lib/widget-layout'
 import { ChatMessage, HISTORY_KEPT } from '@/lib/ai'
 import { MAX_ALERTS, PriceAlert } from '@/lib/alerts'
 import type { SentNudge } from '@/lib/nudges'
+import { addTombstone, removeTombstone, withoutDeleted } from '@/lib/circle/sync'
+import type { BalanceSnapshot } from '@/lib/balances'
 
 /** Only public data is stored: settings, Circles, public keys and labels. Never keys or seeds. */
 const K = {
@@ -19,6 +21,8 @@ const K = {
   chat: 'orbit.chat.v1',
   alerts: 'orbit.alerts.v1',
   nudges: 'teza8.nudges.v1',
+  deleted: 'teza8.deletedCircles.v1',
+  balances: 'teza8.lastBalances.v1',
 }
 
 export type { Settings }
@@ -33,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   widgetShowBalance: true,
   widgetShowCircle: true,
   nudges: true,
+  moneyAlerts: true,
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -50,7 +55,22 @@ export const loadSettings = async (): Promise<Settings> =>
   migrateSettings(await readJson<unknown>(K.settings, {}), DEFAULT_SETTINGS)
 export const saveSettings = (s: Settings) => writeJson(K.settings, s)
 
-export const loadCircles = async (): Promise<Circle[]> => migrateCircles(await readJson<unknown>(K.circles, []))
+/** Circles deleted on this phone; they never come back from sync (see lib/circle/sync tombstones). */
+export const loadDeletedCircles = async (): Promise<string[]> => {
+  const v = await readJson<unknown>(K.deleted, [])
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+}
+export async function markCircleDeleted(id: string) {
+  await writeJson(K.deleted, addTombstone(await loadDeletedCircles(), id))
+}
+/** Only when the user joins the Circle again on purpose (Join / Open on an invite). */
+export async function clearCircleDeleted(id: string) {
+  const list = await loadDeletedCircles()
+  if (list.includes(id)) await writeJson(K.deleted, removeTombstone(list, id))
+}
+
+export const loadCircles = async (): Promise<Circle[]> =>
+  withoutDeleted(migrateCircles(await readJson<unknown>(K.circles, [])), await loadDeletedCircles())
 export const saveCircles = (c: Circle[]) => writeJson(K.circles, c)
 export async function upsertCircle(circle: Circle): Promise<Circle[]> {
   const all = await loadCircles()
@@ -58,7 +78,9 @@ export async function upsertCircle(circle: Circle): Promise<Circle[]> {
   await saveCircles(next)
   return next
 }
+/** Deletes a Circle from this phone for good (a tombstone keeps sync from re-adding it). */
 export async function removeCircle(id: string): Promise<Circle[]> {
+  await markCircleDeleted(id)
   const next = (await loadCircles()).filter((c) => c.id !== id)
   await saveCircles(next)
   return next
@@ -141,3 +163,7 @@ export const loadNudgeStore = async (): Promise<NudgeStore> => ({
   ...(await readJson<Partial<NudgeStore>>(K.nudges, {})),
 })
 export const saveNudgeStore = (s: NudgeStore) => writeJson(K.nudges, s)
+
+/** Last seen wallet balances, for "Money received" alerts. */
+export const loadBalanceSnapshot = () => readJson<BalanceSnapshot | null>(K.balances, null)
+export const saveBalanceSnapshot = (s: BalanceSnapshot) => writeJson(K.balances, s)

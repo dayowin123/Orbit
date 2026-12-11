@@ -69,3 +69,13 @@ export function circleSummary(
     myDate: myRound ? roundDueDate(circle, myRound) : null,
   }
 }
+
+const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** "Mon, Dec 14" in UTC (round dates are UTC days). */
+export const weekdayDay = (d: Date) => `${WEEKDAY_SHORT[d.getUTCDay()]}, ${shortDay(d)}`
+
+/** "5 members · weekly" for the Circle screen header. */
+export function membersLine(circle: Pick<Circle, 'members' | 'cadence'>): string {
+  const n = circle.members.length
+  return `${n} member${n === 1 ? '' : 's'} · ${circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'}`
+}

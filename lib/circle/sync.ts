@@ -102,14 +102,19 @@ export function mergeSync(
   known: Record<string, string[]>,
   server: SyncedCircle[],
   me: string,
+  deleted: readonly string[] = [],
 ): { circles: Circle[]; known: Record<string, string[]>; events: SyncEvent[] } {
-  const byId = new Map(local.map((c) => [c.id, c]))
+  const gone = new Set(deleted)
+  const byId = new Map(local.filter((c) => !gone.has(c.id)).map((c) => [c.id, c]))
   const nextKnown: Record<string, string[]> = { ...known }
+  for (const id of gone) delete nextKnown[id]
   const events: SyncEvent[] = []
   const serverIds = new Set<string>()
   for (const s of server) {
     const c = s.circle
     serverIds.add(c.id)
+    // Deleted on this phone: the hub still lists it (there is no leave call), so never bring it back.
+    if (gone.has(c.id)) continue
     const before = known[c.id] ?? byId.get(c.id)?.members ?? null
     if (!before) {
       // A Circle we have never seen that includes this wallet: someone else added us.
@@ -122,7 +127,7 @@ export function mergeSync(
   }
   // Circles the server says we are no longer in (the host removed us).
   for (const c of local) {
-    if (serverIds.has(c.id)) continue
+    if (serverIds.has(c.id) || gone.has(c.id)) continue
     if (known[c.id] && known[c.id].includes(me)) {
       events.push({ kind: 'removed', circleId: c.id, circleName: c.name })
       byId.delete(c.id)
@@ -158,4 +163,33 @@ export function activityLine(a: CircleActivity, nameOf: (a: string) => string): 
 /** Random host token (hex). The proxy keeps only its hash; it lets this phone update the Circle. */
 export function newHostToken(randomBytes: (n: number) => Uint8Array): string {
   return [...randomBytes(24)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Circles deleted on this phone ("tombstones"). A deleted Circle stays hidden everywhere (lists,
+ * sync, notifications) until the user joins it again on purpose from an invite.
+ */
+export function addTombstone(list: readonly string[], id: string, max = 500): string[] {
+  return [...list.filter((x) => x !== id), id].slice(-max)
+}
+export function removeTombstone(list: readonly string[], id: string): string[] {
+  return list.filter((x) => x !== id)
+}
+export function withoutDeleted<T extends { id: string }>(circles: T[], deleted: readonly string[]): T[] {
+  if (!deleted.length) return circles
+  const gone = new Set(deleted)
+  return circles.filter((c) => !gone.has(c.id))
+}
+
+/**
+ * "You were added" alerts fire once per Circle: ids already announced (or deleted) are dropped,
+ * so a reinstall of the sync state or a repeat sync never repeats the alert.
+ */
+export function freshAddedEvents(
+  events: SyncEvent[],
+  announced: readonly string[],
+  deleted: readonly string[] = [],
+): SyncEvent[] {
+  const skip = new Set([...announced, ...deleted])
+  return events.filter((e) => e.kind !== 'added' || !skip.has(e.circle.id))
 }

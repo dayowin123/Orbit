@@ -296,3 +296,20 @@ export function useCircleMeta() {
   const q = useQuery({ queryKey: ['circle-meta'], queryFn: loadCircleMeta, staleTime: Infinity })
   return { meta: q.data ?? {}, refresh: () => qc.invalidateQueries({ queryKey: ['circle-meta'] }) }
 }
+
+/**
+ * /coins/markets rows (price, 24h change, 7-day hourly sparkline, icon URL) for any set of coins:
+ * the wallet card's line and coin icons, and the Pay-with icons. Refreshes every 5 min.
+ */
+export function useCoinMarkets(coinIds: string[]) {
+  const { settings } = useSettings()
+  const cg = useCoinGecko()
+  const ids = [...new Set(coinIds.filter((id) => id && !id.startsWith('mint:')))].sort()
+  return useQuery({
+    queryKey: ['coin-markets', settings.proxyUrl, ids.join(',')],
+    queryFn: () => cg.markets(ids),
+    enabled: ids.length > 0,
+    refetchInterval: 300_000,
+    staleTime: 240_000,
+  })
+}

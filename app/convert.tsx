@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { FlatList, Image, Modal, Pressable, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { TopGlow } from '@/components/top-glow'
 import {
   Attribution,
   Body,
@@ -111,6 +112,7 @@ function SidePicker({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={styles.screen}>
+        <TopGlow />
         <View style={[styles.body, { flex: 1 }]}>
           <Row>
             <H2>Choose</H2>

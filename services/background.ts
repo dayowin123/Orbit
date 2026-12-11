@@ -8,6 +8,7 @@ import { refreshWidget } from '@/widget/update'
 import { checkAlerts } from './alerts'
 import { planNudge } from './nudges'
 import { syncCircles } from './circle-sync'
+import { checkMoneyReceived } from './money-watch'
 import { formatUsd } from '@/lib/pricing'
 
 export const BACKGROUND_TASK = 'orbit-circle-watch'
@@ -23,6 +24,8 @@ TaskManager.defineTask(BACKGROUND_TASK, async () => {
     // New Circles this wallet was added to, and members who joined, become notifications.
     await syncCircles(await loadWalletAddress()).catch(() => 0)
     await checkNewPayments().catch(() => 0)
+    // "+0.005 SOL just landed": any increase in the wallet's SOL or token balances.
+    await checkMoneyReceived().catch(() => 0)
     await checkAlerts().catch(() => 0)
     // Smart nudges plan themselves at most every 3 h, whatever this task's interval.
     await planNudge().catch(() => null)

@@ -266,3 +266,11 @@ export function upDownSplit(
 export function priceChars(text: string): { ch: string; digit: number | null }[] {
   return [...text].map((ch) => ({ ch, digit: /[0-9]/.test(ch) ? Number(ch) : null }))
 }
+
+/** Numeric value of a formatted price ("$1,234.56" -> 1234.56), or null (for tick flashes). */
+export function priceValue(text: string): number | null {
+  const cleaned = text.replace(/[^0-9.-]/g, '')
+  if (!/\d/.test(cleaned)) return null
+  const n = Number(cleaned)
+  return Number.isFinite(n) ? n : null
+}
