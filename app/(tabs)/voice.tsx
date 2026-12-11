@@ -1,13 +1,17 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
 import { Teza8Logo } from '@/components/teza8-logo'
+import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
+import { AskOrb, OrbState } from '@/components/ask-orb'
+import { BRAND } from '@/lib/brand'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
 import { Attribution, H2, IconButton, Muted, Row, styles, Text, TextInput } from '@/components/ui'
 import { Icon } from '@/components/icon'
-import { colors, radius, space } from '@/constants/theme'
+import { colors, fonts, radius, space } from '@/constants/theme'
 import { useSettings } from '@/components/settings-provider'
 import {
   useCircleMeta,
@@ -254,18 +258,30 @@ export default function VoiceScreen() {
   }, [keyboard])
 
   const empty = !started && !chat.length
+  const orbState: OrbState = busy ? 'thinking' : listening ? 'listening' : 'idle'
+  const toggleMic = () => (listening ? ExpoSpeechRecognitionModule.stop() : startMic())
+  // only the newest few messages stagger in; older ones appear at once
+  const staggerFrom = Math.max(0, chat.length - 2)
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={{ flex: 1, paddingBottom: keyboard }}>
         {/* Header */}
         <View style={ask.header}>
-          <Teza8Logo size={36} />
+          <AnimatedTeza8Logo size={30} variant="idle" />
           <View style={{ flex: 1, gap: 1 }}>
             <H2>Ask Teza8</H2>
-            <Muted style={{ fontSize: 12 }} numberOfLines={1}>
-              {busy ? 'Thinking…' : listening ? 'Listening…' : 'Coins, your wallet and your Circles'}
-            </Muted>
+            <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+              <View
+                style={[
+                  ask.statusDot,
+                  { backgroundColor: busy ? BRAND.violet : listening ? BRAND.blue : colors.green },
+                ]}
+              />
+              <Muted style={{ fontSize: 12 }} numberOfLines={1}>
+                {busy ? 'Thinking…' : listening ? 'Listening…' : 'Coins, your wallet and your Circles'}
+              </Muted>
+            </Row>
           </View>
           {chat.length ? <IconButton name="trash" label="Clear conversation" onPress={onClear} /> : null}
         </View>
@@ -281,80 +297,117 @@ export default function VoiceScreen() {
           ]}
         >
           {empty ? (
-            <View style={{ alignItems: 'center', gap: space.md, paddingHorizontal: space.sm }}>
-              <Teza8Logo size={56} />
-              <H2 style={{ textAlign: 'center' }}>
-                {settings.name.trim() ? `Hi ${settings.name.trim()}, what can I do?` : 'What can I do for you?'}
-              </H2>
-              <Muted style={{ textAlign: 'center' }}>{INTRO}</Muted>
-              <View style={ask.suggestions}>
-                {SUGGESTIONS.map((q) => (
-                  <Pressable
+            <View style={{ alignItems: 'center', gap: space.md }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={listening ? 'Stop listening' : 'Tap to speak'}
+                onPress={toggleMic}
+              >
+                <AskOrb size={176} state={orbState} />
+              </Pressable>
+              <Animated.View entering={FadeInUp.delay(120).duration(380)} style={{ alignItems: 'center', gap: 6 }}>
+                <Text style={ask.hello}>
+                  {settings.name.trim() ? `Hi ${settings.name.trim()}, what can I do?` : 'What can I do for you?'}
+                </Text>
+                <Muted style={{ textAlign: 'center', paddingHorizontal: space.md }}>{INTRO}</Muted>
+                <Muted style={{ fontSize: 12, color: colors.faint }}>Tap the orb to speak</Muted>
+              </Animated.View>
+              <View style={ask.chips}>
+                {SUGGESTIONS.map((q, i) => (
+                  <Animated.View
                     key={q}
-                    accessibilityRole="button"
-                    onPress={() => handle(q)}
-                    style={({ pressed }) => [ask.suggestion, pressed && { backgroundColor: colors.cardAlt }]}
+                    entering={FadeInUp.delay(220 + i * 70)
+                      .springify()
+                      .damping(15)}
                   >
-                    <Text style={{ fontSize: 14, color: colors.text, flex: 1 }}>{q}</Text>
-                    <Icon name="chevronRight" size={16} color={colors.faint} />
-                  </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => handle(q)}
+                      style={({ pressed }) => [ask.chip, pressed && { backgroundColor: colors.accentSoft }]}
+                    >
+                      <Icon name="ask" size={14} color={BRAND.violet} />
+                      <Text style={{ fontSize: 13, color: colors.text }}>{q}</Text>
+                    </Pressable>
+                  </Animated.View>
                 ))}
               </View>
             </View>
           ) : (
-            chat.map((m, i) =>
-              m.role === 'user' ? (
-                <View key={i} style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+            chat.map((m, i) => {
+              const delay = i >= staggerFrom ? (i - staggerFrom) * 80 : 0
+              return m.role === 'user' ? (
+                <Animated.View
+                  key={i}
+                  entering={FadeInUp.delay(delay).duration(300)}
+                  style={{ alignSelf: 'flex-end', maxWidth: '85%' }}
+                >
                   <View style={[ask.bubble, ask.userBubble]}>
                     <Text style={{ color: colors.onAccent, fontSize: 15, lineHeight: 21 }}>{m.content}</Text>
                   </View>
-                </View>
+                </Animated.View>
               ) : (
-                <View key={i} style={ask.assistantRow}>
-                  <Teza8Logo size={28} />
-                  <View style={{ flexShrink: 1, gap: 4 }}>
-                    <View style={[ask.bubble, ask.assistantBubble]}>
-                      <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{m.content}</Text>
-                    </View>
-                    {m.coingecko || m.offline ? (
-                      <Row style={{ justifyContent: 'flex-start', gap: space.sm, paddingLeft: 4 }}>
-                        {m.coingecko ? (
-                          <Text
-                            accessibilityRole="link"
-                            style={[styles.attribution, { fontSize: 11 }]}
-                            onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
-                          >
-                            {COINGECKO_ATTRIBUTION.text}
-                          </Text>
-                        ) : null}
-                        {m.offline ? <Muted style={{ fontSize: 11 }}>Offline mode</Muted> : null}
-                      </Row>
-                    ) : null}
-                  </View>
-                </View>
-              ),
-            )
+                <Animated.View key={i} entering={FadeInUp.delay(delay).duration(360)} style={ask.answer}>
+                  <View style={ask.answerAccent} />
+                  <Row style={{ justifyContent: 'flex-start', gap: 8 }}>
+                    <Teza8Logo size={18} />
+                    <Text style={ask.answerLabel}>Teza8</Text>
+                    {m.offline ? <Text style={ask.offline}>Offline</Text> : null}
+                  </Row>
+                  {m.content
+                    .split(/\n+/)
+                    .filter((para) => para.trim())
+                    .map((para, j) => (
+                      <Animated.Text
+                        key={j}
+                        entering={FadeInUp.delay(delay + 60 + j * 90).duration(320)}
+                        style={ask.answerText}
+                      >
+                        {para}
+                      </Animated.Text>
+                    ))}
+                  {m.coingecko ? (
+                    <Text
+                      accessibilityRole="link"
+                      style={[styles.attribution, { fontSize: 11 }]}
+                      onPress={() => Linking.openURL(COINGECKO_ATTRIBUTION.url)}
+                    >
+                      {COINGECKO_ATTRIBUTION.text}
+                    </Text>
+                  ) : null}
+                </Animated.View>
+              )
+            })
           )}
           {partial ? (
-            <View style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+            <Animated.View entering={FadeIn.duration(200)} style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
               <View style={[ask.bubble, { backgroundColor: colors.accentSoft }]}>
                 <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 21 }}>{partial}…</Text>
               </View>
-            </View>
+            </Animated.View>
           ) : null}
           {busy ? (
-            <View style={ask.assistantRow}>
-              <Teza8Logo size={28} />
-              <View style={[ask.bubble, ask.assistantBubble, { paddingVertical: 12 }]}>
-                <ActivityIndicator size="small" color={colors.muted} />
-              </View>
-            </View>
+            <Animated.View entering={FadeInUp.duration(300)} exiting={FadeOut.duration(150)} style={ask.thinking}>
+              <AskOrb size={44} state="thinking" />
+              <Muted>Thinking…</Muted>
+            </Animated.View>
           ) : null}
         </ScrollView>
 
         {/* Input bar, pinned above the keyboard (the tab bar hides while typing) */}
         <View style={ask.inputBar}>
-          <View style={[ask.inputWrap, listening && { borderColor: colors.accent }]}>
+          <View
+            style={[ask.inputWrap, listening && { borderColor: BRAND.blue }, busy && { borderColor: BRAND.violet }]}
+          >
+            {!empty ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={listening ? 'Stop listening' : 'Speak'}
+                onPress={toggleMic}
+                hitSlop={6}
+              >
+                <AskOrb size={34} state={orbState} />
+              </Pressable>
+            ) : null}
             <TextInput
               value={typed}
               onChangeText={setTyped}
@@ -364,19 +417,16 @@ export default function VoiceScreen() {
               accessibilityLabel="Message"
               style={{ flex: 1, color: colors.text, fontSize: 15, paddingVertical: 10 }}
             />
-            <IconButton
-              name={listening ? 'stop' : 'mic'}
-              label={listening ? 'Stop listening' : 'Speak'}
-              active={listening}
-              onPress={() => (listening ? ExpoSpeechRecognitionModule.stop() : startMic())}
-            />
-            <IconButton
-              name="send"
-              label="Send"
-              active={!!typed.trim()}
-              disabled={!typed.trim() || busy}
-              onPress={send}
-            />
+            {typed.trim() ? (
+              <IconButton name="send" label="Send" active disabled={busy} onPress={send} />
+            ) : (
+              <IconButton
+                name={listening ? 'stop' : 'mic'}
+                label={listening ? 'Stop listening' : 'Speak'}
+                active={listening}
+                onPress={toggleMic}
+              />
+            )}
           </View>
           {!keyboard ? <Attribution /> : null}
         </View>
@@ -396,32 +446,57 @@ const ask = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
-  suggestions: { alignSelf: 'stretch', gap: space.sm, marginTop: space.sm },
-  suggestion: {
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  hello: { fontSize: 20, lineHeight: 26, fontFamily: fonts.semibold, color: colors.text, textAlign: 'center' },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: space.sm,
+    marginTop: space.sm,
+  },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    paddingVertical: space.md,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
+    borderColor: '#3A3F7A',
     backgroundColor: colors.card,
-  },
-  assistantRow: {
-    alignSelf: 'flex-start',
-    maxWidth: '90%',
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: space.sm,
   },
   bubble: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: radius.lg },
   userBubble: { backgroundColor: colors.accent, borderBottomRightRadius: 4 },
-  assistantBubble: {
+  answer: {
+    alignSelf: 'stretch',
+    gap: 8,
+    padding: space.md,
+    paddingLeft: space.md + 4,
+    borderRadius: radius.lg,
     backgroundColor: colors.card,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderBottomLeftRadius: 4,
+    overflow: 'hidden',
+  },
+  answerAccent: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: BRAND.violet },
+  answerLabel: { fontSize: 12, fontFamily: fonts.semibold, color: colors.muted, letterSpacing: 0.3 },
+  answerText: { color: colors.text, fontSize: 15, lineHeight: 22, fontFamily: fonts.regular },
+  offline: {
+    fontSize: 10,
+    color: colors.amber,
+    fontFamily: fonts.medium,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radius.pill,
+    backgroundColor: '#2A2214',
+  },
+  thinking: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingRight: space.md,
   },
   inputBar: {
     paddingHorizontal: space.lg,
@@ -437,9 +512,9 @@ const ask = StyleSheet.create({
     gap: space.sm,
     backgroundColor: colors.card,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: colors.border,
-    paddingLeft: space.lg,
+    paddingLeft: space.md,
     paddingRight: 6,
     paddingVertical: 4,
   },
