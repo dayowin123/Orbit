@@ -19,6 +19,9 @@ describe('deep links (teza8:// with legacy orbit://)', () => {
     expect(routeForAppUrl('teza8:///token/So11111111111111111111111111111111111111112')).toBe(
       '/token/So11111111111111111111111111111111111111112',
     )
+    expect(routeForAppUrl('teza8://circles')).toBe('/circles')
+    expect(routeForAppUrl('teza8://circle/new')).toBe('/circle/new')
+    expect(routeForAppUrl('teza8://circlesx')).toBeNull()
     expect(routeForAppUrl('teza8://join?v=2&d=x')).toBeNull()
     expect(routeForAppUrl('https://x.workers.dev/circle/abc')).toBeNull()
   })

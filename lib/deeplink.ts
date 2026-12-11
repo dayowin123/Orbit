@@ -20,11 +20,12 @@ export function isAppUrl(url: string): boolean {
 
 /**
  * In-app route for a circle/coin/token link (teza8:// or orbit://), or null for anything else.
- * Used for notification taps: teza8://circle/<id> -> /circle/<id>.
+ * Used for notification taps: teza8://circle/<id> -> /circle/<id>, teza8://circles -> /circles.
  */
 export function routeForAppUrl(url: string): string | null {
   if (!isAppUrl(url)) return null
   const rest = url.trim().replace(/^[a-z][a-z0-9+.-]*:\/+/i, '')
+  if (/^circles\/?(?:[?#]|$)/.test(rest)) return '/circles'
   const m = /^(circle|coin|token)\/([^/?#]+)/.exec(rest)
   return m ? `/${m[1]}/${m[2]}` : null
 }

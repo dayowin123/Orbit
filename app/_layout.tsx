@@ -1,7 +1,7 @@
 import { Stack, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState } from 'react'
-import { StyleSheet } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { AppState, StyleSheet } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -19,6 +19,7 @@ import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
 import { registerBackgroundTask } from '@/services/background'
 import { checkAlerts } from '@/services/alerts'
+import { markAppOpened, maybeAskNudgePermission } from '@/services/nudges'
 import { refreshWidget } from '@/widget/update'
 import { useSettings } from '@/components/settings-provider'
 import { AnimatedTeza8Logo, LOGO_INTRO_MS } from '@/components/teza8-logo-animated'
@@ -113,25 +114,49 @@ function Boot() {
   const { labels } = useLabels()
   const { settings } = useSettings()
 
+  const handled = useRef<string | null>(null)
   useEffect(() => {
     registerBackgroundTask().catch(() => {})
     // Price alerts are also checked every time Teza8 opens (the background task covers the rest).
     checkAlerts().catch(() => {})
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+    const open = (r: Notifications.NotificationResponse | null) => {
+      if (!r || handled.current === r.notification.request.identifier) return
+      handled.current = r.notification.request.identifier
       const url = r.notification.request.content.data?.url
       if (typeof url !== 'string') return
       // teza8:// links, plus orbit:// from notifications scheduled by older builds.
       const route = routeForAppUrl(url)
       if (route) router.push(route as never)
-    })
+    }
+    // a tap that launched the app from a closed state (smart nudges, reminders)
+    Notifications.getLastNotificationResponseAsync()
+      .then(open)
+      .catch(() => {})
+    const sub = Notifications.addNotificationResponseReceivedListener(open)
     return () => sub.remove()
   }, [router])
+
+  // Smart nudges: note each open (drops today's generic nudge) and ask for notifications once,
+  // from the second day the app is used, never on the first launch.
+  useEffect(() => {
+    const opened = () =>
+      markAppOpened()
+        .then(() => maybeAskNudgePermission())
+        .catch(() => {})
+    opened()
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') opened()
+    })
+    return () => sub.remove()
+  }, [])
 
   useEffect(() => {
     if (!settings.notifications) {
       scheduleCircleReminders([], null).catch(() => {})
       return
     }
+    // Only ask for notifications once there is a Circle to remind about (no cold-launch prompt).
+    if (!circles.length) return
     ensureNotificationPermission()
       .then((ok) => (ok ? scheduleCircleReminders(circles, address, labels) : 0))
       .catch(() => {})

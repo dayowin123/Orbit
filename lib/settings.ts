@@ -25,6 +25,8 @@ export interface Settings {
   widgetShowBalance: boolean
   /** Home-screen widget: show the Circle tile on the large layout. */
   widgetShowCircle: boolean
+  /** Smart nudges: up to two friendly local notifications a day (market moves, Circles, predictions). */
+  nudges: boolean
 }
 
 export const MAX_NAME_LENGTH = 24
@@ -53,6 +55,7 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
     namePrompted: typeof s.namePrompted === 'boolean' ? s.namePrompted : defaults.namePrompted,
     widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
     widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
+    nudges: typeof s.nudges === 'boolean' ? s.nudges : defaults.nudges,
   }
 }
 

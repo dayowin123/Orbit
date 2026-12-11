@@ -6,6 +6,7 @@ import { notifyNow } from './notifications'
 import { loadCircles, loadLabels, loadSeenPayments, loadWalletAddress, saveSeenPayments } from './storage'
 import { refreshWidget } from '@/widget/update'
 import { checkAlerts } from './alerts'
+import { planNudge } from './nudges'
 import { syncCircles } from './circle-sync'
 import { formatUsd } from '@/lib/pricing'
 
@@ -14,7 +15,7 @@ export const BACKGROUND_TASK = 'orbit-circle-watch'
 /**
  * Runs roughly every 30+ minutes (Android WorkManager decides). Checks each
  * Circle for new contributions, notifies "member paid", checks CoinGecko price
- * alerts, and refreshes the widget.
+ * alerts, plans the next smart nudge and refreshes the widget.
  * Must be defined at module scope, so this file is imported from index.js.
  */
 TaskManager.defineTask(BACKGROUND_TASK, async () => {
@@ -23,6 +24,8 @@ TaskManager.defineTask(BACKGROUND_TASK, async () => {
     await syncCircles(await loadWalletAddress()).catch(() => 0)
     await checkNewPayments().catch(() => 0)
     await checkAlerts().catch(() => 0)
+    // Smart nudges plan themselves at most every 3 h, whatever this task's interval.
+    await planNudge().catch(() => null)
     await refreshWidget()
     return BackgroundTask.BackgroundTaskResult.Success
   } catch {

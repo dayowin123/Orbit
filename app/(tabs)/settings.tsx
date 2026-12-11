@@ -22,6 +22,7 @@ import { stopSpeaking } from '@/services/tts'
 import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
+import { cancelPendingNudges, requestNudgePermission } from '@/services/nudges'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
 const COINGECKO_URL = 'https://www.coingecko.com/en/api'
@@ -154,6 +155,27 @@ function SettingsBody() {
           title="Circle reminders"
           subtitle="Payment due, your payout turn, members paid"
           right={<Toggle value={settings.notifications} onChange={(v) => update({ notifications: v })} />}
+        />
+        <ListRow
+          icon="activity"
+          title="Smart nudges"
+          subtitle="Up to 2 a day: big market moves, your Circles, prediction rounds"
+          right={
+            <Toggle
+              value={settings.nudges}
+              onChange={async (v) => {
+                await update({ nudges: v })
+                if (v) {
+                  const ok = await requestNudgePermission().catch(() => false)
+                  if (!ok)
+                    Alert.alert(
+                      'Notifications are off',
+                      'Allow notifications for Teza8 in your phone settings to get smart nudges.',
+                    )
+                } else cancelPendingNudges().catch(() => {})
+              }}
+            />
+          }
         />
         <ListRow icon="check" title="Check payments now" loading={checking} onPress={checkPayments} />
       </ListSection>
