@@ -16,12 +16,11 @@ import {
   styles,
   Text,
 } from '@/components/ui'
-import { Avatar } from '@/components/avatar'
 import { Icon, IconName } from '@/components/icon'
 import { ConnectCard } from '@/components/connect-card'
 import { MarketsStrip } from '@/components/markets-strip'
 import { NamePrompt } from '@/components/name-prompt'
-import { AnimatedGreeting, PopIn, PulseRing, Reveal } from '@/components/motion'
+import { AnimatedGreeting, LivelyAvatar, PopIn, PulseRing, Reveal } from '@/components/motion'
 import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
 import { colors, radius, space } from '@/constants/theme'
 import { useCircles, useGenesis, useMarket, usePortfolio, useStripMarkets, useWalletAddress } from '@/services/hooks'
@@ -97,7 +96,9 @@ export default function HomeScreen() {
         }
       >
         <Row style={{ alignItems: 'center', gap: space.md }}>
-          <AnimatedTeza8Logo size={34} variant="idle" />
+          <PopIn>
+            <AnimatedTeza8Logo size={34} variant="idle" />
+          </PopIn>
           <View style={{ flex: 1 }}>
             <AnimatedGreeting prefix={hello.prefix} name={hello.name} />
             <Reveal index={2}>
@@ -107,16 +108,14 @@ export default function HomeScreen() {
             </Reveal>
           </View>
           <PopIn delay={120}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open profile"
-              onPress={() => router.push('/profile')}
-              hitSlop={6}
-            >
-              <PulseRing size={40}>
-                <Avatar id={profile.avatar} size={40} />
-              </PulseRing>
-            </Pressable>
+            <PulseRing size={40}>
+              <LivelyAvatar
+                id={profile.avatar}
+                size={40}
+                accessibilityLabel="Open profile"
+                onPress={() => router.push('/profile')}
+              />
+            </PulseRing>
           </PopIn>
         </Row>
 

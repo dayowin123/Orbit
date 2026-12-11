@@ -23,6 +23,7 @@ import {
   Stat,
 } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
+import { LivelyAvatar } from '@/components/motion'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
 import { useProfile } from '@/services/profile'
@@ -223,7 +224,7 @@ export default function CircleScreen() {
           <Muted>{info.dueDate.toDateString().slice(4)}</Muted>
         </Row>
         <Row style={{ justifyContent: 'flex-start', gap: space.md }}>
-          <Avatar id={avatarOf(info.recipient)} size={40} />
+          <LivelyAvatar id={avatarOf(info.recipient)} size={40} subtle />
           <View style={{ flex: 1, gap: 2 }}>
             <H2>
               {name(info.recipient)} collect{info.recipient === me ? '' : 's'} {formatUsd(pot)}
@@ -284,7 +285,7 @@ export default function CircleScreen() {
           return (
             <ListRow
               key={m}
-              leading={<Avatar id={avatarOf(m)} size={32} />}
+              leading={<LivelyAvatar id={avatarOf(m)} size={32} subtle index={i} />}
               title={`${name(m)}${shared?.host === m ? ' · host' : ''}`}
               subtitle={
                 p

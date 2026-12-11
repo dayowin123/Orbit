@@ -18,7 +18,7 @@ import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
 import { useCircleMeta, useCirclePayments, useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
-import { PopIn } from '@/components/motion'
+import { Lively, PopIn, Reveal } from '@/components/motion'
 import { avatarForAddress, resolveAvatar } from '@/lib/avatars'
 import { useSettings } from '@/components/settings-provider'
 import { cadenceLabel, circleSummary, shortDay } from '@/lib/circle/summary'
@@ -31,9 +31,11 @@ function AvatarStack({ members, avatarOf }: { members: string[]; avatarOf: (a: s
   return (
     <Row style={{ justifyContent: 'flex-start', gap: 0 }}>
       {members.slice(0, 5).map((m, i) => (
-        <View key={m} style={{ marginLeft: i ? -8 : 0, borderRadius: 14, borderWidth: 2, borderColor: colors.card }}>
+        <View key={m} style={{ marginLeft: i ? -8 : 0 }}>
           <PopIn delay={i * 60}>
-            <Avatar id={avatarOf(m)} size={24} />
+            <Lively size={28} subtle index={i} style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.card }}>
+              <Avatar id={avatarOf(m)} size={24} />
+            </Lively>
           </PopIn>
         </View>
       ))}
@@ -135,59 +137,67 @@ export default function CirclesScreen() {
 
   return (
     <Screen>
-      <ScreenHeader
-        title="Circles"
-        subtitle="Save together in dollars. Everyone pays the same share each round; members take turns collecting the payout."
-      />
+      <Reveal index={0}>
+        <ScreenHeader
+          title="Circles"
+          subtitle="Save together in dollars. Everyone pays the same share each round; members take turns collecting the payout."
+        />
+      </Reveal>
 
       {circles.length === 0 ? (
-        <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
-          <View
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 28,
-              backgroundColor: colors.accentSoft,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Icon name="circles" size={26} color={colors.accent} />
-          </View>
-          <H2>No Circles yet</H2>
-          <Muted style={{ textAlign: 'center' }}>
-            Start one with friends or family and share the invite. Circles you are added to appear here by themselves.
-          </Muted>
-          <Button
-            title="New Circle"
-            icon="plus"
-            onPress={() => router.push('/circle/new')}
-            style={{ alignSelf: 'stretch' }}
-          />
-          <Muted onPress={() => router.push('/scan')}>Have an invite? Scan it</Muted>
-        </Card>
+        <Reveal index={1}>
+          <Card style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
+            <View
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: 28,
+                backgroundColor: colors.accentSoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name="circles" size={26} color={colors.accent} />
+            </View>
+            <H2>No Circles yet</H2>
+            <Muted style={{ textAlign: 'center' }}>
+              Start one with friends or family and share the invite. Circles you are added to appear here by themselves.
+            </Muted>
+            <Button
+              title="New Circle"
+              icon="plus"
+              onPress={() => router.push('/circle/new')}
+              style={{ alignSelf: 'stretch' }}
+            />
+            <Muted onPress={() => router.push('/scan')}>Have an invite? Scan it</Muted>
+          </Card>
+        </Reveal>
       ) : (
         <>
-          <Row style={{ gap: space.sm }}>
-            <Button title="New Circle" icon="plus" onPress={() => router.push('/circle/new')} style={{ flex: 1 }} />
-            <Button
-              title="Join with QR"
-              icon="scan"
-              variant="secondary"
-              onPress={() => router.push('/scan')}
-              style={{ flex: 1 }}
-            />
-          </Row>
-          <View style={{ gap: space.md }}>
-            {circles.map((c) => (
-              <CircleCard
-                key={c.id}
-                circle={c}
-                me={me}
-                avatarOf={(a) => avatarOf(c.id, a)}
-                nameOf={(a) => nameOf(c.id, a)}
-                onPress={() => router.push(`/circle/${c.id}`)}
+          <Reveal index={1}>
+            <Row style={{ gap: space.sm }}>
+              <Button title="New Circle" icon="plus" onPress={() => router.push('/circle/new')} style={{ flex: 1 }} />
+              <Button
+                title="Join with QR"
+                icon="scan"
+                variant="secondary"
+                onPress={() => router.push('/scan')}
+                style={{ flex: 1 }}
               />
+            </Row>
+          </Reveal>
+          <View style={{ gap: space.md }}>
+            {circles.map((c, i) => (
+              <Reveal key={c.id} index={i + 2}>
+                <CircleCard
+                  key={c.id}
+                  circle={c}
+                  me={me}
+                  avatarOf={(a) => avatarOf(c.id, a)}
+                  nameOf={(a) => nameOf(c.id, a)}
+                  onPress={() => router.push(`/circle/${c.id}`)}
+                />
+              </Reveal>
             ))}
           </View>
         </>

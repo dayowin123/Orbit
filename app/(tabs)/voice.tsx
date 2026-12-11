@@ -4,8 +4,8 @@ import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useKeyboardInset } from '@/services/keyboard'
-import { Teza8Logo } from '@/components/teza8-logo'
 import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
+import { Reveal } from '@/components/motion'
 import { AskOrb, OrbState } from '@/components/ask-orb'
 import { BRAND } from '@/lib/brand'
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition'
@@ -267,7 +267,7 @@ export default function VoiceScreen() {
     <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={{ flex: 1, paddingBottom: keyboard }}>
         {/* Header */}
-        <View style={ask.header}>
+        <Reveal index={0} style={ask.header}>
           <AnimatedTeza8Logo size={30} variant="idle" />
           <View style={{ flex: 1, gap: 1 }}>
             <H2>Ask Teza8</H2>
@@ -284,7 +284,7 @@ export default function VoiceScreen() {
             </Row>
           </View>
           {chat.length ? <IconButton name="trash" label="Clear conversation" onPress={onClear} /> : null}
-        </View>
+        </Reveal>
 
         {/* Conversation */}
         <ScrollView
@@ -305,21 +305,16 @@ export default function VoiceScreen() {
               >
                 <AskOrb size={176} state={orbState} />
               </Pressable>
-              <Animated.View entering={FadeInUp.delay(120).duration(380)} style={{ alignItems: 'center', gap: 6 }}>
+              <Reveal index={1} style={{ alignItems: 'center', gap: 6 }}>
                 <Text style={ask.hello}>
                   {settings.name.trim() ? `Hi ${settings.name.trim()}, what can I do?` : 'What can I do for you?'}
                 </Text>
                 <Muted style={{ textAlign: 'center', paddingHorizontal: space.md }}>{INTRO}</Muted>
                 <Muted style={{ fontSize: 12, color: colors.faint }}>Tap the orb to speak</Muted>
-              </Animated.View>
+              </Reveal>
               <View style={ask.chips}>
                 {SUGGESTIONS.map((q, i) => (
-                  <Animated.View
-                    key={q}
-                    entering={FadeInUp.delay(220 + i * 70)
-                      .springify()
-                      .damping(15)}
-                  >
+                  <Reveal key={q} index={3 + i}>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => handle(q)}
@@ -328,7 +323,7 @@ export default function VoiceScreen() {
                       <Icon name="ask" size={14} color={BRAND.violet} />
                       <Text style={{ fontSize: 13, color: colors.text }}>{q}</Text>
                     </Pressable>
-                  </Animated.View>
+                  </Reveal>
                 ))}
               </View>
             </View>
@@ -349,7 +344,7 @@ export default function VoiceScreen() {
                 <Animated.View key={i} entering={FadeInUp.delay(delay).duration(360)} style={ask.answer}>
                   <View style={ask.answerAccent} />
                   <Row style={{ justifyContent: 'flex-start', gap: 8 }}>
-                    <Teza8Logo size={18} />
+                    <AnimatedTeza8Logo size={18} phase={(i * 0.23) % 1} />
                     <Text style={ask.answerLabel}>Teza8</Text>
                     {m.offline ? <Text style={ask.offline}>Offline</Text> : null}
                   </Row>

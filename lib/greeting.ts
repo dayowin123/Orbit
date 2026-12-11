@@ -22,3 +22,19 @@ export function greeting(date: Date, name?: string | null): string {
 export function greetingParts(date: Date, name?: string | null): { prefix: string; name: string } {
   return { prefix: `Good ${dayPart(date)}`, name: cleanName(name ?? '') }
 }
+
+/**
+ * The animated greeting's pieces, in order: each word of the prefix (with its trailing space or
+ * comma), then the whole name as one piece. Joined back together they equal `greeting()`, so no
+ * letter is ever dropped; the name is never split, so it always renders in full.
+ */
+export function greetingTokens(prefix: string, name?: string | null): { text: string; isName: boolean }[] {
+  const words = prefix.split(' ').filter(Boolean)
+  const n = cleanName(name ?? '')
+  const out = words.map((w, i) => ({
+    text: i < words.length - 1 ? `${w} ` : n ? `${w}, ` : w,
+    isName: false,
+  }))
+  if (n) out.push({ text: n, isName: true })
+  return out
+}

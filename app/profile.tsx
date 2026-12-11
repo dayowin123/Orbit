@@ -5,6 +5,7 @@ import { Alert, Pressable, View } from 'react-native'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { Body, Button, Card, Change, Display, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
+import { LivelyAvatar } from '@/components/motion'
 import { ConnectCard } from '@/components/connect-card'
 import { HoldingsSection } from '@/components/holdings'
 import { Icon } from '@/components/icon'
@@ -34,7 +35,7 @@ export default function ProfileScreen() {
   return (
     <Screen>
       <View style={{ alignItems: 'center', gap: space.sm, paddingVertical: space.md }}>
-        <Avatar id={profile.avatar} size={96} />
+        <LivelyAvatar id={profile.avatar} size={96} tappable accessibilityLabel="Your avatar" />
         <H1>{profile.name || 'No name yet'}</H1>
         {profile.address ? (
           <Pressable

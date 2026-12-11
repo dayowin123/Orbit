@@ -21,6 +21,7 @@ import {
 } from '@/components/ui'
 import { Icon } from '@/components/icon'
 import { MarketsStrip } from '@/components/markets-strip'
+import { Reveal } from '@/components/motion'
 import { colors, space } from '@/constants/theme'
 import { useCoinSearch, useSolanaMovers, useTrending, useTrendingMemecoins } from '@/services/discover'
 import { useAlerts } from '@/services/alerts'
@@ -102,26 +103,30 @@ export default function DiscoverScreen() {
           />
         }
       >
-        <ScreenHeader title="Discover" />
-        <Field
-          value={query}
-          onChangeText={setQuery}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Search coin or paste token address"
-          accessibilityLabel="Search coin or paste token address"
-          left={<Icon name="search" size={18} color={colors.muted} />}
-          right={
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={query ? 'Clear search' : 'Scan a token QR'}
-              hitSlop={8}
-              onPress={() => (query ? setQuery('') : router.push('/scan?mode=token'))}
-            >
-              <Icon name={query ? 'close' : 'scan'} size={18} color={colors.muted} />
-            </Pressable>
-          }
-        />
+        <Reveal index={0}>
+          <ScreenHeader title="Discover" />
+        </Reveal>
+        <Reveal index={1}>
+          <Field
+            value={query}
+            onChangeText={setQuery}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="Search coin or paste token address"
+            accessibilityLabel="Search coin or paste token address"
+            left={<Icon name="search" size={18} color={colors.muted} />}
+            right={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={query ? 'Clear search' : 'Scan a token QR'}
+                hitSlop={8}
+                onPress={() => (query ? setQuery('') : router.push('/scan?mode=token'))}
+              >
+                <Icon name={query ? 'close' : 'scan'} size={18} color={colors.muted} />
+              </Pressable>
+            }
+          />
+        </Reveal>
         {mint ? <Button title="Check this token before you buy" onPress={() => router.push(`/token/${mint}`)} /> : null}
         {!mint && query.trim().length >= 2 ? (
           <Card style={{ paddingVertical: space.sm }}>
@@ -149,9 +154,11 @@ export default function DiscoverScreen() {
           </Card>
         ) : null}
 
-        <MarketsStrip />
+        <Reveal index={2}>
+          <MarketsStrip />
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={3} style={{ gap: space.sm }}>
           <SectionHeader title="Trending on CoinGecko" />
           <Card style={{ paddingVertical: space.xs }}>
             {trending.error ? <Muted>Trending is unavailable right now.</Muted> : null}
@@ -169,9 +176,9 @@ export default function DiscoverScreen() {
               </View>
             ))}
           </Card>
-        </View>
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={4} style={{ gap: space.sm }}>
           <SectionHeader title="Trending memecoins" />
           <Card style={{ paddingVertical: space.xs }}>
             {memes.error ? <Muted>Memecoins are unavailable right now.</Muted> : null}
@@ -189,9 +196,9 @@ export default function DiscoverScreen() {
               </View>
             ))}
           </Card>
-        </View>
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={5} style={{ gap: space.sm }}>
           <Row style={{ marginTop: space.sm }}>
             <Body style={{ fontWeight: '600', fontSize: 17 }}>Solana ecosystem movers</Body>
             <Segmented
@@ -219,9 +226,9 @@ export default function DiscoverScreen() {
               </View>
             ))}
           </Card>
-        </View>
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={6} style={{ gap: space.sm }}>
           <SectionHeader title="Your price alerts" />
           <Card>
             {!alerts.length ? <Muted>Open any coin or token and set an alert.</Muted> : null}
@@ -245,7 +252,7 @@ export default function DiscoverScreen() {
               </Row>
             ))}
           </Card>
-        </View>
+        </Reveal>
         <Attribution onchain />
       </KeyboardAwareScrollView>
     </SafeAreaView>
