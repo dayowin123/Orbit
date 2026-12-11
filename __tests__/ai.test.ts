@@ -160,7 +160,9 @@ describe('wallet errors', () => {
     const msg = walletErrorMessage(new WalletTimeoutError('connect'), 'connect')
     expect(msg).toMatch(/Testnet Mode must be off/)
     expect(msg).toMatch(/mainnet/)
-    expect(msg).toMatch(/Battery Saver/)
+    expect(msg).toMatch(/Turn off Power saving mode/)
+    // the Power saving tip comes before the force-stop advice
+    expect(msg.indexOf('Power saving')).toBeLessThan(msg.indexOf('Force stop'))
     expect(msg).not.toMatch(/devnet/i)
   })
 

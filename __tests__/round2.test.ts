@@ -16,7 +16,6 @@ const DEFAULTS: Settings = {
   namePrompted: false,
   widgetShowBalance: true,
   widgetShowCircle: true,
-  liveCharts: false,
 }
 
 describe('mainnet only', () => {
@@ -48,8 +47,8 @@ describe('mainnet only', () => {
     expect(s).not.toHaveProperty('network')
     expect(s).not.toHaveProperty('widgetCoin')
     expect(migrateSettings(null, DEFAULTS)).toEqual(DEFAULTS)
-    expect(migrateSettings({ liveCharts: true }, DEFAULTS).liveCharts).toBe(true)
-    expect(migrateSettings({ liveCharts: 'yes' }, DEFAULTS).liveCharts).toBe(false)
+    // live Home charts are always on now; the old toggle is dropped
+    expect(migrateSettings({ liveCharts: false }, DEFAULTS)).not.toHaveProperty('liveCharts')
     expect(migrateSettings('garbage', DEFAULTS)).toEqual(DEFAULTS)
   })
 

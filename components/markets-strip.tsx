@@ -7,20 +7,19 @@ import { useStripMarkets } from '@/services/hooks'
 import { useLiveTicks, useOnScreen } from '@/services/live-price'
 import { hasLiveFeed } from '@/lib/live'
 import { formatUsd } from '@/lib/pricing'
-import { useSettings } from './settings-provider'
 import { LiveSparkline } from './live-chart'
 import { RollingPrice } from './rolling-price'
 import { Sparkline } from './sparkline'
 import { Change, Muted, Num, Row, SectionHeader, Text } from './ui'
 
 /**
- * Horizontal markets strip: BTC, SOL, ETH, SKR, BONK, JUP with a 7-day CoinGecko line and the 24h
+ * Horizontal markets strip: SKR first, then BTC, SOL, ETH, BONK, JUP with a 7-day CoinGecko line and the 24h
  * change. Prices tick every 10 s on a paid CoinGecko plan (60 s on Demo); tap a card for the full chart.
  */
 type StripRow = NonNullable<ReturnType<typeof useStripMarkets>['data']>[number]
 
 /**
- * Live card (Settings > Home > Live charts): the price ticks from a free exchange feed every
+ * Live card (always on): the price ticks from a free exchange feed every
  * ~2.5 s while the card is on screen, its digits roll, and the 7-day line's tail glides to the
  * live price with a glowing dot. Falls back to the CoinGecko price when the feed is down.
  */
@@ -43,7 +42,6 @@ function LiveMarketValue({ m }: { m: StripRow }) {
 export function MarketsStrip() {
   const router = useRouter()
   const q = useStripMarkets()
-  const { settings } = useSettings()
   const rows = q.data ?? []
   return (
     <View style={{ gap: space.sm }}>
@@ -70,7 +68,7 @@ export function MarketsStrip() {
                   ) : null}
                   <Text style={{ fontWeight: '600', fontSize: 13 }}>{m.symbol.toUpperCase()}</Text>
                 </Row>
-                {settings.liveCharts && hasLiveFeed(m.id) ? (
+                {hasLiveFeed(m.id) ? (
                   <LiveMarketValue m={m} />
                 ) : (
                   <>
@@ -89,11 +87,7 @@ export function MarketsStrip() {
       {q.error ? (
         <Muted>Markets are unavailable right now. Pull down to retry.</Muted>
       ) : (
-        <Muted style={{ fontSize: 11 }}>
-          {settings.liveCharts
-            ? 'Live charts on · 7-day lines · 24h change'
-            : `Live every ${Math.round(q.tickMs / 1000)} s · 7-day lines · 24h change`}
-        </Muted>
+        <Muted style={{ fontSize: 11 }}>Live prices · 7-day lines · 24h change</Muted>
       )}
     </View>
   )

@@ -1,7 +1,8 @@
 /**
  * Settings shape and the pure migrations applied when stored data is loaded. Unit-tested.
  * Teza8 is mainnet-only: settings saved by older builds may carry `network: 'devnet'` (or a
- * `widgetCoin` from the build that had a coin picker); both are dropped on load. Circles saved as
+ * `widgetCoin` from the build that had a coin picker, or `liveCharts` from the build where live
+ * Home charts were optional); these are dropped on load. Circles saved as
  * 'devnet' move to mainnet, and Circles of the retired Test network (ids ending in "test") are dropped.
  */
 import type { Circle } from './circle/types'
@@ -24,11 +25,6 @@ export interface Settings {
   widgetShowBalance: boolean
   /** Home-screen widget: show the Circle tile on the large layout. */
   widgetShowCircle: boolean
-  /**
-   * Home: animate the BTC/SOL/ETH/SKR market cards with live exchange prices (ticking digits,
-   * glowing dot). Off by default; uses no CoinGecko calls.
-   */
-  liveCharts: boolean
 }
 
 export const MAX_NAME_LENGTH = 24
@@ -57,7 +53,6 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
     namePrompted: typeof s.namePrompted === 'boolean' ? s.namePrompted : defaults.namePrompted,
     widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
     widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
-    liveCharts: typeof s.liveCharts === 'boolean' ? s.liveCharts : defaults.liveCharts,
   }
 }
 

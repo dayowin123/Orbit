@@ -30,7 +30,6 @@ export const DEFAULT_SETTINGS: Settings = {
   namePrompted: false,
   widgetShowBalance: true,
   widgetShowCircle: true,
-  liveCharts: false,
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {

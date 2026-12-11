@@ -21,6 +21,7 @@ import { clearChat } from '@/services/storage'
 import { stopSpeaking } from '@/services/tts'
 import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
+import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
 const COINGECKO_URL = 'https://www.coingecko.com/en/api'
@@ -80,7 +81,7 @@ function SettingsBody() {
   const resetWallet = () =>
     Alert.alert(
       'Reset wallet connection?',
-      'Use this if your wallet keeps failing to connect. Teza8 clears its saved authorization on this phone; your wallet and funds are not touched. If the approval still never appears, force stop Phantom in Settings > Apps, then connect again.',
+      `Use this if your wallet keeps failing to connect. ${POWER_SAVING_HINT} Teza8 clears its saved authorization on this phone; your wallet and funds are not touched. If the approval still never appears, force stop Phantom in Settings > Apps, then connect again.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -119,7 +120,7 @@ function SettingsBody() {
 
       <ListSection
         title="Wallet"
-        footer={`Solana mainnet. Circles can be paid in ${tokensFor()
+        footer={`Circles can be paid in ${tokensFor()
           .map((t) => t.symbol)
           .join(', ')}.`}
       >
@@ -139,7 +140,7 @@ function SettingsBody() {
         <ListRow
           icon="refresh"
           title="Reset wallet connection"
-          subtitle="Fixes a wallet that will not connect"
+          subtitle="Approval not showing? Turn off Power saving mode first"
           destructive
           onPress={resetWallet}
           chevron={false}
@@ -186,18 +187,6 @@ function SettingsBody() {
             ])
           }
           chevron={false}
-        />
-      </ListSection>
-
-      <ListSection
-        title="Home"
-        footer="Live charts tick the BTC, SOL, ETH and SKR cards on Home every few seconds with free exchange prices, only while they are on screen. CoinGecko use does not change."
-      >
-        <ListRow
-          icon="activity"
-          title="Live charts"
-          subtitle="Ticking prices and a glowing live dot"
-          right={<Toggle value={settings.liveCharts} onChange={(v) => update({ liveCharts: v })} />}
         />
       </ListSection>
 
