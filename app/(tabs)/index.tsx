@@ -115,32 +115,43 @@ export default function HomeScreen() {
         {!address ? (
           <ConnectCard />
         ) : (
-          <Card style={{ gap: space.xs }}>
-            <Row>
-              <Muted>Wallet value</Muted>
-              <Row style={{ gap: space.sm }}>
-                {genesis.data?.length ? (
-                  <Row style={{ gap: 4 }}>
-                    <Icon name="shield" size={14} color={colors.amber} />
-                    <Text style={{ fontSize: 12, color: colors.amber, fontWeight: '500' }}>Seeker Genesis</Text>
-                  </Row>
-                ) : null}
-                <Muted>{shortAddress(address)}</Muted>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Wallet value. Open holdings"
+            onPress={() => router.push('/profile')}
+            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+          >
+            <Card style={{ gap: space.xs }}>
+              <Row>
+                <Muted>Wallet value</Muted>
+                <Row style={{ gap: space.sm }}>
+                  {genesis.data?.length ? (
+                    <Row style={{ gap: 4 }}>
+                      <Icon name="shield" size={14} color={colors.amber} />
+                      <Text style={{ fontSize: 12, color: colors.amber, fontWeight: '500' }}>Seeker Genesis</Text>
+                    </Row>
+                  ) : null}
+                  <Muted>{shortAddress(address)}</Muted>
+                </Row>
               </Row>
-            </Row>
-            <Display>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}</Display>
-            {portfolio.data && portfolio.data.totalUsd > 0 ? (
-              <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
-                <Num style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red, fontSize: 13 }}>
-                  {portfolio.data.change24hUsd >= 0 ? '+' : '−'}
-                  {formatUsd(Math.abs(portfolio.data.change24hUsd))}
-                </Num>
-                <Change pct={portfolio.data.change24hPct} />
-                <Muted>24h</Muted>
+              <Display>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}</Display>
+              {portfolio.data && portfolio.data.totalUsd > 0 ? (
+                <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+                  <Num style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red, fontSize: 13 }}>
+                    {portfolio.data.change24hUsd >= 0 ? '+' : '−'}
+                    {formatUsd(Math.abs(portfolio.data.change24hUsd))}
+                  </Num>
+                  <Change pct={portfolio.data.change24hPct} />
+                  <Muted>24h</Muted>
+                </Row>
+              ) : null}
+              {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
+              <Row style={{ justifyContent: 'flex-start', gap: 2, marginTop: 2 }}>
+                <Text style={{ fontSize: 12, color: colors.accent, fontWeight: '500' }}>Holdings</Text>
+                <Icon name="chevronRight" size={14} color={colors.accent} />
               </Row>
-            ) : null}
-            {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
-          </Card>
+            </Card>
+          </Pressable>
         )}
 
         <Row style={{ gap: space.sm }}>

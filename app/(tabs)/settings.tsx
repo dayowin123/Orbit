@@ -112,7 +112,7 @@ function SettingsBody() {
         <ListRow
           leading={<Avatar id={profile.avatar} size={44} />}
           title={profile.name || 'Add your name'}
-          subtitle={address ? shortAddress(address, 6) : 'Name, avatar and wallet'}
+          subtitle={address ? shortAddress(address, 6) : 'Name, avatar, wallet and holdings'}
           onPress={() => router.push('/profile')}
         />
       </ListSection>

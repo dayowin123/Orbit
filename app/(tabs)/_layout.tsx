@@ -24,7 +24,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />
       <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon('discover') }} />
       <Tabs.Screen name="circles" options={{ title: 'Circles', tabBarIcon: icon('circles') }} />
-      <Tabs.Screen name="wallet" options={{ title: 'Wallet', tabBarIcon: icon('wallet') }} />
       <Tabs.Screen name="voice" options={{ title: 'Ask', tabBarIcon: icon('ask') }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
     </Tabs>

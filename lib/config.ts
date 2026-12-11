@@ -38,7 +38,7 @@ export const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 export const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS5EPFLC1PHnBqCXEpPxuEb'
 
 /**
- * Well-known mints mapped to CoinGecko ids so the Wallet tab can price them.
+ * Well-known mints mapped to CoinGecko ids so Home and Profile can price them.
  * Payable tokens come from the token registry (lib/tokens.ts); the rest are extras for display.
  */
 export const KNOWN_MINT_IDS: Record<string, { id: string; symbol: string }> = {

@@ -2,21 +2,31 @@ import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { Body, Button, Card, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
+import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import { Body, Button, Card, Change, Display, Field, H1, H2, Muted, Row, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
+import { ConnectCard } from '@/components/connect-card'
+import { HoldingsSection } from '@/components/holdings'
 import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
-import { useCircles } from '@/services/hooks'
+import { useCircles, usePortfolio } from '@/services/hooks'
+import { resetWalletConnection } from '@/services/wallet'
+import { formatUsd } from '@/lib/pricing'
 import { useProfile } from '@/services/profile'
 import { ALL_AVATARS, randomAvatar } from '@/lib/avatars'
 import { MAX_NAME_LENGTH } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 
-/** Profile: name, avatar (one of 30 bundled pictures), wallet address and Circles count. Stored on this phone. */
+/**
+ * Profile: name, avatar (one of 30 bundled pictures), wallet address, balance and holdings, and
+ * Circles count. Stored on this phone. Holds what the retired Wallet tab showed.
+ */
 export default function ProfileScreen() {
   const router = useRouter()
   const profile = useProfile()
   const { circles } = useCircles()
+  const portfolio = usePortfolio()
+  const { disconnect } = useMobileWallet()
   const [name, setName] = useState(profile.name)
   const joined = profile.address ? circles.filter((c) => c.members.includes(profile.address!)).length : 0
   const dirty = name.trim() !== profile.name
@@ -43,6 +53,19 @@ export default function ProfileScreen() {
           <Muted>No wallet connected</Muted>
         )}
       </View>
+
+      {profile.address ? (
+        <Card style={{ gap: space.xs }}>
+          <Muted>Wallet value</Muted>
+          <Display>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}</Display>
+          {portfolio.data && portfolio.data.totalUsd > 0 ? (
+            <Change pct={portfolio.data.change24hPct} suffix="24h" />
+          ) : null}
+        </Card>
+      ) : (
+        <ConnectCard />
+      )}
+      {profile.address ? <HoldingsSection /> : null}
 
       <Card>
         <Row>
@@ -89,6 +112,19 @@ export default function ProfileScreen() {
         </View>
         <Muted>Pictures are made by Teza8. Your Circle members see the one you pick.</Muted>
       </Card>
+      {profile.address ? (
+        <Button
+          title="Disconnect wallet"
+          variant="danger"
+          icon="logout"
+          onPress={() =>
+            Alert.alert('Disconnect wallet?', 'Teza8 forgets this wallet on this phone. Your funds are not touched.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Disconnect', style: 'destructive', onPress: () => resetWalletConnection(disconnect) },
+            ])
+          }
+        />
+      ) : null}
       <Button title="Done" variant="secondary" onPress={() => router.back()} />
     </Screen>
   )
