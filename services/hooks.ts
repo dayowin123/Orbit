@@ -47,8 +47,11 @@ export function useMarket() {
   })
 }
 
-/** Coins in the markets strip on Home and Discover (one /coins/markets call with 7-day sparklines). */
-export const STRIP_COINS = ['bitcoin', 'solana', 'ethereum', 'seeker', 'bonk', 'jupiter-exchange-solana'] as const
+/**
+ * Coins in the markets strip on Home and Discover (one /coins/markets call with 7-day sparklines),
+ * in display order: Seeker (SKR) first, then BTC.
+ */
+export const STRIP_COINS = ['seeker', 'bitcoin', 'solana', 'ethereum', 'bonk', 'jupiter-exchange-solana'] as const
 
 /**
  * How often the markets strip ticks. 10 s needs a paid CoinGecko plan (Analyst: 500 calls/min); on
