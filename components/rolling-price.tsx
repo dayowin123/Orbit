@@ -5,6 +5,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated'
 import { colors, fonts } from '@/constants/theme'
@@ -21,6 +22,7 @@ function DigitColumn({
   color,
   fontFamily,
   reduced,
+  place,
 }: {
   digit: number
   size: number
@@ -28,14 +30,23 @@ function DigitColumn({
   color: string
   fontFamily: string
   reduced: boolean
+  /** Position from the right; lower digits start a touch earlier so the number ripples. */
+  place: number
 }) {
   const y = useSharedValue(-digit * lineHeight)
   useEffect(() => {
     y.value = reduced
       ? -digit * lineHeight
-      : withTiming(-digit * lineHeight, { duration: 450, easing: Easing.out(Easing.cubic) })
-  }, [digit, lineHeight, reduced, y])
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }))
+      : withDelay(
+          Math.min(place, 6) * 18,
+          withTiming(-digit * lineHeight, { duration: 620, easing: Easing.bezier(0.22, 1, 0.36, 1) }),
+        )
+  }, [digit, lineHeight, reduced, place, y])
+  // a soft blur-like fade while the column is between digits
+  const style = useAnimatedStyle(() => {
+    const off = Math.abs(y.value / lineHeight - Math.round(y.value / lineHeight))
+    return { transform: [{ translateY: y.value }], opacity: 1 - off * 0.5 }
+  })
   const text = { fontSize: size, lineHeight, color, fontFamily, fontVariant: ['tabular-nums' as const] }
   return (
     <View style={{ height: lineHeight, overflow: 'hidden' }}>
@@ -89,6 +100,7 @@ export function RollingPrice({
             color={color}
             fontFamily={fontFamily}
             reduced={reduced}
+            place={key}
           />
         )
       })}

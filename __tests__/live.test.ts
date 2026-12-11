@@ -3,6 +3,8 @@ import {
   easeOut,
   hasLiveFeed,
   liveLine,
+  areaPath,
+  isBullish,
   liveRange,
   parseCoinbaseTicker,
   parseKrakenTicker,
@@ -69,6 +71,23 @@ describe('live prices', () => {
     const t = tailLine([1, 2, 3], 4, 0, 5, 100, 50, 2)
     expect(t.x).toBe(98)
     expect(t.d.split(/[MQL]/).length).toBeGreaterThan(3)
+    expect(t.x0).toBe(2)
+    expect(g.x0).toBe(4)
+    expect(areaPath(old.d, old.x0, old.x, 100)).toBe('M4.0 50.0 L196.0 50.0 L196.0 100.0 L4.0 100.0 Z')
+    expect(areaPath('', 0, 1, 2)).toBe('')
+  })
+  it('colours by direction: green at or above the target, red below, never red when bullish', () => {
+    expect(isBullish(101, 100)).toBe(true)
+    expect(isBullish(100, 100)).toBe(true)
+    expect(isBullish(99, 100)).toBe(false)
+    // a target wins over a negative 24h change
+    expect(isBullish(101, 100, -5)).toBe(true)
+    // no target: follow the 24h change, then the line's own trend
+    expect(isBullish(50, null, 1.2)).toBe(true)
+    expect(isBullish(50, null, -0.3)).toBe(false)
+    expect(isBullish(50, null, null, 40)).toBe(true)
+    expect(isBullish(30, null, null, 40)).toBe(false)
+    expect(isBullish(null, 100)).toBe(true)
   })
   it('formats the countdown', () => {
     expect(countdown(1000, 1000 * 1000 - 65_000)).toBe('01:05')

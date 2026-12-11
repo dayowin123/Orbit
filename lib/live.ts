@@ -155,7 +155,7 @@ export function liveLine(
   width: number,
   height: number,
   pad: number,
-): { d: string; x: number; y: number } {
+): { d: string; x: number; y: number; x0: number } {
   'worklet'
   const xs: number[] = []
   const ys: number[] = []
@@ -188,7 +188,7 @@ export function liveLine(
   const hy = yFor(head, min, max, height, pad)
   xs.push(right)
   ys.push(hy)
-  return { d: smoothPath(xs, ys), x: right, y: hy }
+  return { d: smoothPath(xs, ys), x: right, y: hy, x0: xs[0] }
 }
 
 /** Index-scaled sparkline whose last point is `head` (the live price gliding in). */
@@ -200,7 +200,7 @@ export function tailLine(
   width: number,
   height: number,
   pad: number,
-): { d: string; x: number; y: number } {
+): { d: string; x: number; y: number; x0: number } {
   'worklet'
   const n = values.length + 1
   const xs: number[] = []
@@ -209,7 +209,25 @@ export function tailLine(
     xs.push(pad + (i / (n - 1)) * (width - pad * 2))
     ys.push(yFor(i < values.length ? values[i] : head, min, max, height, pad))
   }
-  return { d: smoothPath(xs, ys), x: xs[n - 1], y: ys[n - 1] }
+  return { d: smoothPath(xs, ys), x: xs[n - 1], y: ys[n - 1], x0: xs[0] }
+}
+
+/** Closes a line path down to `bottom` so it can carry the gradient fill under the line. */
+export function areaPath(d: string, x0: number, x1: number, bottom: number): string {
+  'worklet'
+  if (!d) return ''
+  return `${d} L${x1.toFixed(1)} ${bottom.toFixed(1)} L${x0.toFixed(1)} ${bottom.toFixed(1)} Z`
+}
+
+/**
+ * Direction of a live chart: true (bullish, green) when the price is at or above the round's
+ * target; without a target, when the 24h change (or else the line's own trend) is not negative.
+ */
+export function isBullish(price: number | null, target: number | null, changePct?: number | null, first?: number) {
+  if (price == null) return true
+  if (target != null && target > 0) return price >= target
+  if (changePct != null && Number.isFinite(changePct)) return changePct >= 0
+  return first == null || price >= first
 }
 
 /** mm:ss (h:mm:ss from an hour) until `endS`. */

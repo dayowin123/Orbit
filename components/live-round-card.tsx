@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
 import { View } from 'react-native'
-import Svg, { Circle, Text as SvgText } from 'react-native-svg'
+import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg'
 import { colors, fonts, radius, space } from '@/constants/theme'
 import { countdown, upDownSplit } from '@/lib/live'
 import { PRED_ASSETS, PredRound } from '@/lib/predict'
@@ -28,6 +28,25 @@ function CoinBadge({ asset, size = 28 }: { asset: string; size?: number }) {
   )
 }
 
+/**
+ * Direction candle: green bullish candle (body above, close over open) at or above the start
+ * price, red bearish candle below it.
+ */
+function Candle({ up, size = 16 }: { up: boolean; size?: number }) {
+  const c = up ? colors.green : colors.red
+  return (
+    <Svg
+      width={size * 0.625}
+      height={size}
+      viewBox="0 0 10 16"
+      accessibilityLabel={up ? 'Bullish, above start' : 'Bearish, below start'}
+    >
+      <Line x1={5} y1={0.5} x2={5} y2={15.5} stroke={c} strokeWidth={1.4} strokeLinecap="round" />
+      <Rect x={1.5} y={up ? 3 : 5} width={7} height={8} rx={1.4} fill={c} />
+    </Svg>
+  )
+}
+
 /** Ticks once a second for the countdown (only while mounted). */
 function useClock(ms = 1000) {
   const [now, setNow] = useState(() => Date.now())
@@ -40,8 +59,8 @@ function useClock(ms = 1000) {
 
 /**
  * Phantom-style "Up or Down" card for a live prediction round: coin, live price with rolling
- * digits, a line that runs forward in time with a glowing end dot (green above the start price,
- * red below), a dashed target line at the round's start price, a countdown to the end and the
+ * digits, a line that runs forward in time with a pulsing glowing end dot and gradient fill (green
+ * at or above the start price, with a green candle; red below), a dashed target line at the round's start price, a countdown to the end and the
  * Up / Down split of the stakes. Live prices come from a free exchange ticker while the card is
  * on screen; `fallbackPrice` (CoinGecko) is shown if that feed is down.
  */
@@ -93,9 +112,13 @@ export function LiveRoundCard({ round, fallbackPrice }: { round: PredRound; fall
       <View style={{ gap: 2 }}>
         {live != null ? <RollingPrice text={formatUsd(live)} size={26} /> : <Muted>Loading price…</Muted>}
         {diff != null && target != null ? (
-          <Text style={{ fontSize: 13, color: up ? colors.green : colors.red, fontVariant: ['tabular-nums'] }}>
-            {up ? '▲' : '▼'} {formatUsd(Math.abs(diff))} ({((Math.abs(diff) / target) * 100).toFixed(2)}%) vs start
-          </Text>
+          <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+            <Candle up={up} />
+            <Text style={{ fontSize: 13, color: up ? colors.green : colors.red, fontVariant: ['tabular-nums'] }}>
+              {up ? '+' : '−'}
+              {formatUsd(Math.abs(diff))} ({((Math.abs(diff) / target) * 100).toFixed(2)}%) vs start
+            </Text>
+          </Row>
         ) : null}
       </View>
 

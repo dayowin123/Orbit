@@ -33,7 +33,13 @@ function LiveMarketValue({ m }: { m: StripRow }) {
       {live != null ? <RollingPrice text={formatUsd(live)} size={15} /> : <Num style={{ fontWeight: '600' }}>—</Num>}
       <Change pct={m.price_change_percentage_24h} />
       {m.sparkline_in_7d?.price ? (
-        <LiveSparkline values={m.sparkline_in_7d.price} live={live} width={112} height={34} />
+        <LiveSparkline
+          values={m.sparkline_in_7d.price}
+          live={live}
+          changePct={m.price_change_percentage_24h}
+          width={112}
+          height={34}
+        />
       ) : null}
     </View>
   )
