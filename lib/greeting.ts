@@ -17,3 +17,8 @@ export function greeting(date: Date, name?: string | null): string {
   const base = `Good ${dayPart(date)}`
   return n ? `${base}, ${n}` : base
 }
+
+/** The greeting split for the animated header: { prefix: 'Good evening', name: 'bromo981' | '' }. */
+export function greetingParts(date: Date, name?: string | null): { prefix: string; name: string } {
+  return { prefix: `Good ${dayPart(date)}`, name: cleanName(name ?? '') }
+}

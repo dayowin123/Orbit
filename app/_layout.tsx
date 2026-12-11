@@ -1,9 +1,17 @@
 import { Stack, useRouter } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { StyleSheet } from 'react-native'
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated'
 import { routeForAppUrl } from '@/lib/deeplink'
 import * as Notifications from 'expo-notifications'
-import 'react-native-reanimated'
 import { useFonts } from 'expo-font'
 import { AppProviders } from '@/components/app-providers'
 import { colors, fonts } from '@/constants/theme'
@@ -13,6 +21,8 @@ import { registerBackgroundTask } from '@/services/background'
 import { checkAlerts } from '@/services/alerts'
 import { refreshWidget } from '@/widget/update'
 import { useSettings } from '@/components/settings-provider'
+import { AnimatedTeza8Logo, LOGO_INTRO_MS } from '@/components/teza8-logo-animated'
+import { Teza8Wordmark } from '@/components/teza8-logo'
 
 /**
  * Inter is bundled (assets/fonts, SIL OFL) and also embedded at build time by the expo-font config
@@ -52,10 +62,48 @@ export default function RootLayout() {
         <Stack.Screen name="convert" options={{ title: 'Convert' }} />
         <Stack.Screen name="profile" options={{ title: 'Profile' }} />
       </Stack>
+      <IntroSplash />
       <StatusBar style="light" />
     </AppProviders>
   )
 }
+
+/**
+ * First-open intro, right after the native splash: the Teza8 rings draw themselves in and link,
+ * the violet shadow settles, the wordmark rises, then the overlay fades away (about 1.9 s in all;
+ * touches pass through). Skipped with reduce motion on.
+ */
+function IntroSplash() {
+  const reduced = useReducedMotion()
+  const [done, setDone] = useState(false)
+  const fade = useSharedValue(1)
+  const word = useSharedValue(0)
+  useEffect(() => {
+    if (reduced) return
+    word.value = withDelay(LOGO_INTRO_MS * 0.55, withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }))
+    fade.value = withDelay(LOGO_INTRO_MS + 220, withTiming(0, { duration: 340, easing: Easing.in(Easing.quad) }))
+    const t = setTimeout(() => setDone(true), LOGO_INTRO_MS + 620)
+    return () => clearTimeout(t)
+  }, [reduced, word, fade])
+  const overlay = useAnimatedStyle(() => ({ opacity: fade.value }))
+  const wordStyle = useAnimatedStyle(() => ({
+    opacity: word.value,
+    transform: [{ translateY: (1 - word.value) * 10 }],
+  }))
+  if (done || reduced) return null
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, intro.overlay, overlay]}>
+      <AnimatedTeza8Logo size={104} variant="intro" />
+      <Animated.View style={wordStyle}>
+        <Teza8Wordmark size={28} />
+      </Animated.View>
+    </Animated.View>
+  )
+}
+
+const intro = StyleSheet.create({
+  overlay: { backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 18, zIndex: 10 },
+})
 
 /** Side effects: permissions, reminders, background task, widget refresh, notification taps. */
 function Boot() {

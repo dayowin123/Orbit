@@ -9,7 +9,6 @@ import {
   Card,
   Change,
   Display,
-  H1,
   Muted,
   Num,
   Row,
@@ -22,12 +21,14 @@ import { Icon, IconName } from '@/components/icon'
 import { ConnectCard } from '@/components/connect-card'
 import { MarketsStrip } from '@/components/markets-strip'
 import { NamePrompt } from '@/components/name-prompt'
+import { AnimatedGreeting, PopIn, PulseRing, Reveal } from '@/components/motion'
+import { AnimatedTeza8Logo } from '@/components/teza8-logo-animated'
 import { colors, radius, space } from '@/constants/theme'
 import { useCircles, useGenesis, useMarket, usePortfolio, useStripMarkets, useWalletAddress } from '@/services/hooks'
 import { useProfile } from '@/services/profile'
 import { circleEventText, daysUntil, nextCircleEvent } from '@/lib/circle/rounds'
 import { formatUsd, usd24hChange, usdPrice } from '@/lib/pricing'
-import { greeting } from '@/lib/greeting'
+import { greetingParts } from '@/lib/greeting'
 import { tokensFor } from '@/lib/tokens'
 import { shortAddress } from '@/lib/address'
 
@@ -38,7 +39,7 @@ function useGreeting(name: string) {
     const t = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(t)
   }, [])
-  return greeting(now, name)
+  return greetingParts(now, name)
 }
 
 function Action({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
@@ -95,75 +96,90 @@ export default function HomeScreen() {
           />
         }
       >
-        <Row style={{ alignItems: 'center' }}>
+        <Row style={{ alignItems: 'center', gap: space.md }}>
+          <AnimatedTeza8Logo size={34} variant="idle" />
           <View style={{ flex: 1 }}>
-            <H1 style={{ fontSize: 22, lineHeight: 28 }}>{hello}</H1>
-            <Muted>
-              {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-            </Muted>
+            <AnimatedGreeting prefix={hello.prefix} name={hello.name} />
+            <Reveal index={2}>
+              <Muted>
+                {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+              </Muted>
+            </Reveal>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open profile"
-            onPress={() => router.push('/profile')}
-            hitSlop={6}
-          >
-            <Avatar id={profile.avatar} size={40} />
-          </Pressable>
+          <PopIn delay={120}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open profile"
+              onPress={() => router.push('/profile')}
+              hitSlop={6}
+            >
+              <PulseRing size={40}>
+                <Avatar id={profile.avatar} size={40} />
+              </PulseRing>
+            </Pressable>
+          </PopIn>
         </Row>
 
-        {!address ? (
-          <ConnectCard />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Wallet value. Open holdings"
-            onPress={() => router.push('/profile')}
-            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-          >
-            <Card style={{ gap: space.xs }}>
-              <Row>
-                <Muted>Wallet value</Muted>
-                <Row style={{ gap: space.sm }}>
-                  {genesis.data?.length ? (
-                    <Row style={{ gap: 4 }}>
-                      <Icon name="shield" size={14} color={colors.amber} />
-                      <Text style={{ fontSize: 12, color: colors.amber, fontWeight: '500' }}>Seeker Genesis</Text>
-                    </Row>
-                  ) : null}
-                  <Muted>{shortAddress(address)}</Muted>
+        <Reveal index={1}>
+          {!address ? (
+            <ConnectCard />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Wallet value. Open holdings"
+              onPress={() => router.push('/profile')}
+              style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+            >
+              <Card style={{ gap: space.xs }}>
+                <Row>
+                  <Muted>Wallet value</Muted>
+                  <Row style={{ gap: space.sm }}>
+                    {genesis.data?.length ? (
+                      <Row style={{ gap: 4 }}>
+                        <Icon name="shield" size={14} color={colors.amber} />
+                        <Text style={{ fontSize: 12, color: colors.amber, fontWeight: '500' }}>Seeker Genesis</Text>
+                      </Row>
+                    ) : null}
+                    <Muted>{shortAddress(address)}</Muted>
+                  </Row>
                 </Row>
-              </Row>
-              <Display>{portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}</Display>
-              {portfolio.data && portfolio.data.totalUsd > 0 ? (
-                <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
-                  <Num style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red, fontSize: 13 }}>
-                    {portfolio.data.change24hUsd >= 0 ? '+' : '−'}
-                    {formatUsd(Math.abs(portfolio.data.change24hUsd))}
-                  </Num>
-                  <Change pct={portfolio.data.change24hPct} />
-                  <Muted>24h</Muted>
+                <Display>
+                  {portfolio.data ? formatUsd(portfolio.data.totalUsd) : portfolio.isLoading ? '…' : '—'}
+                </Display>
+                {portfolio.data && portfolio.data.totalUsd > 0 ? (
+                  <Row style={{ justifyContent: 'flex-start', gap: 6 }}>
+                    <Num style={{ color: portfolio.data.change24hUsd >= 0 ? colors.green : colors.red, fontSize: 13 }}>
+                      {portfolio.data.change24hUsd >= 0 ? '+' : '−'}
+                      {formatUsd(Math.abs(portfolio.data.change24hUsd))}
+                    </Num>
+                    <Change pct={portfolio.data.change24hPct} />
+                    <Muted>24h</Muted>
+                  </Row>
+                ) : null}
+                {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
+                <Row style={{ justifyContent: 'flex-start', gap: 2, marginTop: 2 }}>
+                  <Text style={{ fontSize: 12, color: colors.accent, fontWeight: '500' }}>Holdings</Text>
+                  <Icon name="chevronRight" size={14} color={colors.accent} />
                 </Row>
-              ) : null}
-              {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
-              <Row style={{ justifyContent: 'flex-start', gap: 2, marginTop: 2 }}>
-                <Text style={{ fontSize: 12, color: colors.accent, fontWeight: '500' }}>Holdings</Text>
-                <Icon name="chevronRight" size={14} color={colors.accent} />
-              </Row>
-            </Card>
-          </Pressable>
-        )}
+              </Card>
+            </Pressable>
+          )}
+        </Reveal>
 
-        <Row style={{ gap: space.sm }}>
-          <Action icon="calculator" label="Convert" onPress={() => router.push('/convert')} />
-          <Action icon="scan" label="Scan" onPress={() => router.push('/scan')} />
-          <Action icon="plus" label="New Circle" onPress={() => router.push('/circle/new')} />
-          <Action icon="ask" label="Ask" onPress={() => router.push('/voice')} />
-        </Row>
+        <Reveal index={2}>
+          <Row style={{ gap: space.sm }}>
+            <Action icon="calculator" label="Convert" onPress={() => router.push('/convert')} />
+            <Action icon="scan" label="Scan" onPress={() => router.push('/scan')} />
+            <Action icon="plus" label="New Circle" onPress={() => router.push('/circle/new')} />
+            <Action icon="ask" label="Ask" onPress={() => router.push('/voice')} />
+          </Row>
+        </Reveal>
 
-        <MarketsStrip />
+        <Reveal index={3}>
+          <MarketsStrip />
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={4} style={{ gap: space.sm }}>
           <SectionHeader title="Next in your Circles" action="All" onAction={() => router.push('/circles')} />
           <Card>
             {!address ? (
@@ -188,9 +204,9 @@ export default function HomeScreen() {
               </>
             )}
           </Card>
-        </View>
+        </Reveal>
 
-        <View style={{ gap: space.sm }}>
+        <Reveal index={5} style={{ gap: space.sm }}>
           <SectionHeader title="Pay-with prices" action="All prices" onAction={() => router.push('/prices')} />
           <Card style={{ gap: space.md }}>
             {tokensFor().map((t) => {
@@ -211,7 +227,7 @@ export default function HomeScreen() {
             })}
             {market.error ? <Muted>Price service unreachable. Check the proxy URL in Settings.</Muted> : null}
           </Card>
-        </View>
+        </Reveal>
         <Attribution />
       </ScrollView>
     </SafeAreaView>

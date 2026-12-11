@@ -18,6 +18,7 @@ import { Icon } from '@/components/icon'
 import { colors, space } from '@/constants/theme'
 import { useCircleMeta, useCirclePayments, useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
+import { PopIn } from '@/components/motion'
 import { avatarForAddress, resolveAvatar } from '@/lib/avatars'
 import { useSettings } from '@/components/settings-provider'
 import { cadenceLabel, circleSummary, shortDay } from '@/lib/circle/summary'
@@ -31,7 +32,9 @@ function AvatarStack({ members, avatarOf }: { members: string[]; avatarOf: (a: s
     <Row style={{ justifyContent: 'flex-start', gap: 0 }}>
       {members.slice(0, 5).map((m, i) => (
         <View key={m} style={{ marginLeft: i ? -8 : 0, borderRadius: 14, borderWidth: 2, borderColor: colors.card }}>
-          <Avatar id={avatarOf(m)} size={24} />
+          <PopIn delay={i * 60}>
+            <Avatar id={avatarOf(m)} size={24} />
+          </PopIn>
         </View>
       ))}
       {members.length > 5 ? (
