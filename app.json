@@ -6,10 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": [
-      "teza8",
-      "orbit"
-    ],
+    "scheme": ["teza8", "orbit"],
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
@@ -26,10 +23,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.WRITE_CONTACTS"
-      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.WRITE_CONTACTS"],
       "predictiveBackGestureEnabled": false,
       "package": "com.dayowin.teza8",
       "permissions": [
@@ -103,10 +97,7 @@
         {
           "microphonePermission": "Teza8 listens only after you tap the mic in Ask, to understand your question.",
           "speechRecognitionPermission": "Teza8 uses speech recognition for voice commands.",
-          "androidSpeechServicePackages": [
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.tts"
-          ]
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.tts"]
         }
       ],
       [
