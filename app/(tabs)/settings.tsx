@@ -251,10 +251,7 @@ function SettingsBody() {
       </Reveal>
 
       <Reveal index={6}>
-        <ListSection
-          title="Home screen"
-          footer="Resize the widget from 2x1 to 4x3. Small rotates SKR, SOL, BTC and ETH, medium lists SKR, SOL and BTC, large adds ETH, JUP and the tiles below."
-        >
+        <ListSection title="Home screen">
           <ListRow
             icon="grid"
             title="Add widget"

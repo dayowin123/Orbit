@@ -37,6 +37,14 @@ const FONT_FILES = {
   [fonts.bold]: require('../assets/fonts/Inter_700Bold.ttf'),
 }
 
+/** Send and Receive open as sheets over the screen behind (the sheet draws its own dim and slide). */
+const SHEET_ROUTE = {
+  headerShown: false,
+  presentation: 'transparentModal',
+  animation: 'none',
+  contentStyle: { backgroundColor: 'transparent' },
+} as const
+
 export default function RootLayout() {
   const [loaded, error] = useFonts(FONT_FILES)
   if (!loaded && !error) return null
@@ -62,7 +70,9 @@ export default function RootLayout() {
         <Stack.Screen name="coin/[id]" options={{ title: 'Coin' }} />
         <Stack.Screen name="token/[address]" options={{ title: 'Token check' }} />
         <Stack.Screen name="convert" options={{ title: 'Convert' }} />
-        <Stack.Screen name="profile" options={{ title: 'Profile' }} />
+        <Stack.Screen name="profile" options={{ title: 'Profile', headerShown: false }} />
+        <Stack.Screen name="send" options={SHEET_ROUTE} />
+        <Stack.Screen name="receive" options={SHEET_ROUTE} />
       </Stack>
       <IntroSplash />
       <StatusBar style="light" />

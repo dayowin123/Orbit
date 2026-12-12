@@ -10,6 +10,7 @@ import { Icon } from './icon'
 import { LiveSparkline } from './live-chart'
 import { DrawIn } from './motion'
 import { RollingPrice } from './rolling-price'
+import { SendReceiveRow } from './send-receive'
 import { Card, Muted, Num, Row, Text } from './ui'
 
 const CHART_H = 64
@@ -18,7 +19,7 @@ const CHART_H = 64
  * Home's Wallet value card: total (digits roll, flash on change), the change for the chosen range,
  * a live line of the wallet's value (today's holdings × CoinGecko's real hourly prices; draws in on
  * focus, glows, pulsing dot on the last point; green up, red down), then the held coins' real
- * CoinGecko icons and Holdings ›. Seeker Genesis badge and the short address stay top right.
+ * CoinGecko icons and Holdings ›. Send and Receive sit between the line and the footer. Seeker Genesis badge and the short address stay top right.
  */
 export function WalletCard({ address }: { address: string }) {
   const router = useRouter()
@@ -128,6 +129,7 @@ export function WalletCard({ address }: { address: string }) {
             </DrawIn>
           ) : null}
         </View>
+        <SendReceiveRow onSend={() => router.push('/send')} onReceive={() => router.push('/receive')} />
         <View style={styles.foot}>
           <Row style={{ justifyContent: 'flex-start', gap: 10, flex: 1 }}>
             {icons.length ? (

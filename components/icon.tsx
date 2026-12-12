@@ -53,6 +53,7 @@ const ICONS = {
     ['line', 12, 18.5, 12, 22],
   ],
   stop: [['rect', 7, 7, 10, 10, 2]],
+  edit: [['path', 'M4 20h4L19 9l-4-4L4 16z']],
   send: [
     ['line', 12, 19, 12, 5],
     ['polyline', '5 12 12 5 19 12'],

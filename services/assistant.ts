@@ -20,7 +20,7 @@ export interface AssistantReply {
   /** Spoken aloud (plain words, no symbols). */
   speech: string
   /** Navigation for actions that need confirmation (payments). */
-  navigate?: { pathname: '/confirm'; params: Record<string, string> }
+  navigate?: { pathname: '/confirm' | '/send'; params: Record<string, string> }
   usedCoinGecko?: boolean
 }
 
@@ -159,17 +159,16 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
       if (unique.length > 1) return say(`I found ${unique.map((u) => u.name).join(', ')}. Which one did you mean?`)
       const who = unique[0]
       return {
-        text: `Sending ${intent.amount} ${tok.symbol} to ${who.name}. Please confirm on screen.`,
-        speech: `Sending ${intent.amount} ${tok.symbol} to ${who.name}. Please confirm on screen.`,
+        text: `Ready to send ${intent.amount} ${tok.symbol} to ${who.name}. Check it and tap Send.`,
+        speech: `Ready to send ${intent.amount} ${tok.symbol} to ${who.name}. Check it and tap Send.`,
+        // Opens the Send sheet filled in; the person checks it and taps Send.
         navigate: {
-          pathname: '/confirm',
+          pathname: '/send',
           params: {
-            kind: 'send',
             to: who.address,
             amount: String(intent.amount),
             token: tok.symbol,
             name: who.name,
-            speak: '1',
           },
         },
       }

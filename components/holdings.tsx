@@ -56,9 +56,6 @@ export function HoldingsSection() {
         ))}
         {portfolio.error ? <Muted>Could not load holdings: {(portfolio.error as Error).message}</Muted> : null}
       </Card>
-      <Muted style={{ fontSize: 11 }}>
-        Lines show the last 7 days of CoinGecko prices. Keep a little SOL for network fees.
-      </Muted>
     </View>
   )
 }

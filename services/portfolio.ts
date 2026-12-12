@@ -8,6 +8,10 @@ export interface PricedHolding {
   mint: string | 'SOL'
   symbol: string
   amount: number
+  /** Exact balance in base units (lamports for SOL), when known. */
+  amountRaw?: string
+  /** Token decimals (9 for SOL), when known. */
+  decimals?: number
   coinId: string | null
   /** USD price per token. */
   priceUsd: number | null
@@ -64,6 +68,8 @@ export async function loadPortfolio(owner: string, proxyUrl: string): Promise<Po
       mint: 'SOL',
       symbol: 'SOL',
       amount: sol,
+      amountRaw: String(Math.round(sol * 1e9)),
+      decimals: 9,
       coinId: 'solana',
       priceUsd: usdPrice(prices, 'solana'),
       valueUsd: null,
@@ -79,6 +85,8 @@ export async function loadPortfolio(owner: string, proxyUrl: string): Promise<Po
       mint: t.mint,
       symbol: known?.symbol ?? `${t.mint.slice(0, 4)}…`,
       amount: t.amount,
+      amountRaw: t.amountRaw,
+      decimals: t.decimals,
       coinId,
       priceUsd: p,
       valueUsd: null,
