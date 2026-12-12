@@ -32,7 +32,16 @@ import { askTeza8 } from '@/services/ai'
 import { speak, stopSpeaking } from '@/services/tts'
 import { clearChat, loadAlerts, loadChat, saveChat } from '@/services/storage'
 import { parseIntent } from '@/lib/intents'
-import { buildAssistantContext, ChatMessage, mentionsPrice } from '@/lib/ai'
+import {
+  buildAssistantContext,
+  ChatMessage,
+  isNearDuplicate,
+  lastAssistantReply,
+  mentionsPrice,
+  withConversationExtras,
+} from '@/lib/ai'
+import { describeOutlook, detectOutlookRequest, Outlook, OUTLOOK_INSTRUCTION, outlookForContext } from '@/lib/outlook'
+import { loadOutlooks } from '@/services/outlook'
 import { COINGECKO_ATTRIBUTION, SKR_COINGECKO_ID } from '@/lib/config'
 import { usdPrice } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
@@ -147,9 +156,21 @@ export default function VoiceScreen() {
     let coingecko = false
     let offline = false
     let navigate: Awaited<ReturnType<typeof respond>>['navigate']
+    // "Where is SOL going?": Teza8 works out its own view from CoinGecko history (cached) first.
+    const outlookReq = detectOutlookRequest(text)
+    let outlooks: Outlook[] = []
     try {
-      const extra = await gatherAppState()
-      const context = buildAssistantContext({
+      const [extra, views] = await Promise.all([
+        gatherAppState(),
+        outlookReq
+          ? Promise.race([
+              loadOutlooks(qc, settings.proxyUrl, outlookReq).catch(() => [] as Outlook[]),
+              new Promise<Outlook[]>((r) => setTimeout(() => r([]), 6_000)),
+            ])
+          : Promise.resolve([] as Outlook[]),
+      ])
+      outlooks = views
+      const base = buildAssistantContext({
         address,
         userName: settings.name,
         ...extra,
@@ -166,9 +187,24 @@ export default function VoiceScreen() {
         prices: livePrices(),
         contacts: [...new Set(addressBook.map((a) => a.name))],
       })
-      const ai = await askTeza8(settings.proxyUrl, history, context)
+      const extras = {
+        outlook: outlooks.map(outlookForContext),
+        outlookInstruction: OUTLOOK_INSTRUCTION,
+      }
+      const context = withConversationExtras(base, extras)
+      let ai = await askTeza8(settings.proxyUrl, history, context)
+      // Anti-repeat: a reply near-identical to the last one is asked for once more, in new words.
+      const previous = lastAssistantReply(history.slice(0, -1))
+      if (!ai.intent && isNearDuplicate(ai.reply, previous)) {
+        const again = await askTeza8(
+          settings.proxyUrl,
+          history,
+          withConversationExtras(base, { ...extras, avoidRepeating: previous ?? '' }),
+        ).catch(() => null)
+        if (again && (again.reply || again.intent)) ai = again
+      }
       replyText = ai.reply
-      coingecko = ai.usedCoinGecko || mentionsPrice(ai.reply)
+      coingecko = ai.usedCoinGecko || mentionsPrice(ai.reply) || outlooks.length > 0
       if (ai.intent) {
         // Money moves only through the confirm screen + wallet signature, never from the model.
         const r = await respond(ai.intent, appCtx)
@@ -179,10 +215,22 @@ export default function VoiceScreen() {
       // AI unavailable (offline, quota, timeout): the on-device parser still handles the basics.
       offline = true
       try {
-        const r = await respond(parseIntent(text), appCtx)
-        replyText = r.text
-        navigate = r.navigate
-        coingecko = !!r.usedCoinGecko || mentionsPrice(r.text)
+        const intent = parseIntent(text)
+        if (outlooks.length && (intent.type === 'unknown' || intent.type === 'price' || intent.type === 'help')) {
+          // Still give a view without the AI service: Teza8's own analysis in plain words.
+          replyText = outlooks
+            .map((o, i) => {
+              const t = describeOutlook(o)
+              return i < outlooks.length - 1 ? t.replace(/ Not financial advice\.$/, '') : t
+            })
+            .join(' ')
+          coingecko = true
+        } else {
+          const r = await respond(intent, appCtx)
+          replyText = r.text
+          navigate = r.navigate
+          coingecko = !!r.usedCoinGecko || mentionsPrice(r.text)
+        }
       } catch (e) {
         replyText = `Something went wrong: ${e instanceof Error ? e.message : String(e)}`
       }

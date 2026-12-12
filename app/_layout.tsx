@@ -17,7 +17,7 @@ import { AppProviders } from '@/components/app-providers'
 import { colors, fonts } from '@/constants/theme'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
-import { registerBackgroundTask } from '@/services/background'
+import { checkPaymentsAuto, registerBackgroundTask } from '@/services/background'
 import { checkAlerts } from '@/services/alerts'
 import { checkMoneyReceived } from '@/services/money-watch'
 import { markAppOpened, maybeAskNudgePermission } from '@/services/nudges'
@@ -176,6 +176,25 @@ function Boot() {
   useEffect(() => {
     refreshWidget().catch(() => {})
   }, [address, circles])
+
+  // Circle payments ("member paid"): checked automatically on open, when Teza8 comes to the front
+  // and every 3 minutes while it is open (the background task covers the rest). No manual button.
+  const hasCircles = circles.length > 0
+  useEffect(() => {
+    if (!hasCircles) return
+    const first = setTimeout(() => checkPaymentsAuto().catch(() => 0), 2500)
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') checkPaymentsAuto().catch(() => 0)
+    }, 180_000)
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') checkPaymentsAuto().catch(() => 0)
+    })
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+      sub.remove()
+    }
+  }, [hasCircles, address])
 
   // Money received: check balances when the wallet connects, when Teza8 comes to the front and
   // every 2 minutes while it is open (the background task covers the rest).

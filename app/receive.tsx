@@ -23,23 +23,20 @@ import { colors, fonts } from '@/constants/theme'
 import { useCoinMarkets, useWalletAddress } from '@/services/hooks'
 import { useProfile } from '@/services/profile'
 import { modulesPath, qrRings } from '@/lib/qr-layout'
+import { NETWORK_WARNING, RECEIVE_HINT, ReceiveKind, SAME_ADDRESS_NOTE, receiveShareMessage } from '@/lib/receive'
 
 const APath = Animated.createAnimatedComponent(Path)
 const QR_PX = 240
 const PAPER = '#F0F3FF'
 const INK = '#0B0B0E'
 
-type Kind = 'SOL' | 'USDC' | 'ANY'
+type Kind = ReceiveKind
 const CHIPS: { kind: Kind; label: string; coinId?: string }[] = [
   { kind: 'SOL', label: 'SOL', coinId: 'solana' },
   { kind: 'USDC', label: 'USDC', coinId: 'usd-coin' },
   { kind: 'ANY', label: 'Any Solana token' },
 ]
-const HINT: Record<Kind, string> = {
-  SOL: 'Send SOL on Solana to this address',
-  USDC: 'Send USDC on Solana to this address',
-  ANY: 'Any token on Solana can come here',
-}
+const HINT = RECEIVE_HINT
 
 /**
  * Receive sheet (opens over Home): the wallet address as a QR code with the 8 in the middle (its
@@ -96,19 +93,31 @@ function ReceiveBody({ address }: { address: string }) {
           {profile.name || 'Your wallet'}
         </Text>
       </View>
-      <Text selectable style={rs.addr} accessibilityLabel={`Wallet address ${address}`}>
+      <Text
+        selectable
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.55}
+        style={rs.addr}
+        accessibilityLabel={`Wallet address ${address}`}
+      >
         <Text style={rs.addrStrong}>{address.slice(0, 4)}</Text>
         {address.slice(4, -4)}
         <Text style={rs.addrStrong}>{address.slice(-4)}</Text>
       </Text>
       <Text style={rs.hint}>{HINT[kind]}</Text>
+      <Text style={rs.same}>{SAME_ADDRESS_NOTE}</Text>
+      <View style={rs.warn} accessibilityRole="text" accessibilityLabel={NETWORK_WARNING}>
+        <Icon name="info" size={14} color={colors.amber} />
+        <Text style={rs.warnText}>{NETWORK_WARNING}</Text>
+      </View>
 
       <View style={rs.buttons}>
         <CopyButton address={address} />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Share address"
-          onPress={() => Share.share({ message: address }).catch(() => {})}
+          onPress={() => Share.share({ message: receiveShareMessage(address) }).catch(() => {})}
           style={({ pressed }) => [rs.btn, rs.btnSecondary, pressed && { opacity: 0.85 }]}
         >
           <Icon name="share" size={18} color="#F0F3FF" />
@@ -310,16 +319,31 @@ const rs = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
   addr: {
     marginTop: 10,
-    maxWidth: 300,
+    alignSelf: 'stretch',
     textAlign: 'center',
     fontFamily: 'monospace',
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 22,
     color: '#B5B8C4',
     letterSpacing: 0.3,
   },
   addrStrong: { color: '#F0F3FF', fontFamily: 'monospace' },
   hint: { marginTop: 8, fontSize: 12.5, color: colors.faint, textAlign: 'center' },
+  same: { marginTop: 2, fontSize: 12.5, color: colors.muted, textAlign: 'center' },
+  warn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(224,163,59,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(224,163,59,0.35)',
+    maxWidth: '100%',
+  },
+  warnText: { flexShrink: 1, fontSize: 12, lineHeight: 16, color: colors.amber },
   buttons: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 20 },
   btn: {
     flex: 1,

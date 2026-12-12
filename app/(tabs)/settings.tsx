@@ -17,14 +17,12 @@ import { Reveal } from '@/components/motion'
 import { Settings } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
-import { checkNewPayments } from '@/services/background'
 import { requestPinWidget } from '@/widget/pin'
 import { clearChat } from '@/services/storage'
 import { stopSpeaking } from '@/services/tts'
 import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
-import { cancelPendingNudges, requestNudgePermission } from '@/services/nudges'
 import { ensureNotificationPermission } from '@/services/notifications'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
@@ -54,7 +52,6 @@ function SettingsBody() {
   const [proxy, setProxy] = useState(settings.proxyUrl)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [checking, setChecking] = useState(false)
   const address = account?.publicKey.toBase58() ?? null
   const version = Constants.expoConfig?.version ?? '1.0.0'
   const customProxy = settings.proxyUrl.replace(/\/+$/, '') !== DEFAULT_PROXY_URL.replace(/\/+$/, '')
@@ -100,13 +97,6 @@ function SettingsBody() {
   const setWidget = async (patch: Partial<Settings>) => {
     await update(patch)
     refreshWidget().catch(() => {})
-  }
-
-  const checkPayments = async () => {
-    setChecking(true)
-    const n = await checkNewPayments().catch(() => 0)
-    setChecking(false)
-    Alert.alert('Circle payments', n ? `${n} new payment${n === 1 ? '' : 's'} found.` : 'You are up to date.')
   }
 
   return (
@@ -171,27 +161,6 @@ function SettingsBody() {
             right={<Toggle value={settings.notifications} onChange={(v) => update({ notifications: v })} />}
           />
           <ListRow
-            icon="activity"
-            title="Smart nudges"
-            subtitle="Up to 2 a day: big market moves, your Circles, prediction rounds"
-            right={
-              <Toggle
-                value={settings.nudges}
-                onChange={async (v) => {
-                  await update({ nudges: v })
-                  if (v) {
-                    const ok = await requestNudgePermission().catch(() => false)
-                    if (!ok)
-                      Alert.alert(
-                        'Notifications are off',
-                        'Allow notifications for Teza8 in your phone settings to get smart nudges.',
-                      )
-                  } else cancelPendingNudges().catch(() => {})
-                }}
-              />
-            }
-          />
-          <ListRow
             icon="wallet"
             title="Money received"
             subtitle="Tells you when SOL or a token lands in your wallet, from anyone"
@@ -212,7 +181,6 @@ function SettingsBody() {
               />
             }
           />
-          <ListRow icon="check" title="Check payments now" loading={checking} onPress={checkPayments} />
         </ListSection>
       </Reveal>
 

@@ -10,6 +10,7 @@ import { planNudge } from './nudges'
 import { syncCircles } from './circle-sync'
 import { checkMoneyReceived } from './money-watch'
 import { formatUsd } from '@/lib/pricing'
+import { shouldRunCheck } from '@/lib/throttle'
 
 export const BACKGROUND_TASK = 'orbit-circle-watch'
 
@@ -67,6 +68,29 @@ export async function checkNewPayments(): Promise<number> {
   }
   await saveSeenPayments([...seenSet])
   return fresh
+}
+
+/** Automatic in-app payment checks run at most this often (Settings no longer has a manual button). */
+export const PAYMENT_CHECK_GAP_MS = 60_000
+let lastPaymentCheck: number | null = null
+let paymentCheck: Promise<number> | null = null
+
+/**
+ * "Member paid" detection while Teza8 is open: called on app open, when it comes back to the front,
+ * every few minutes while open and when the Circles tab is shown or refreshed. One run at a time
+ * (so a payment is never announced twice) and at most once a minute unless `force`.
+ */
+export function checkPaymentsAuto(force = false): Promise<number> {
+  if (paymentCheck) return paymentCheck
+  const now = Date.now()
+  if (!shouldRunCheck(lastPaymentCheck, now, PAYMENT_CHECK_GAP_MS, force)) return Promise.resolve(0)
+  lastPaymentCheck = now
+  paymentCheck = checkNewPayments()
+    .catch(() => 0)
+    .finally(() => {
+      paymentCheck = null
+    })
+  return paymentCheck
 }
 
 export async function registerBackgroundTask() {

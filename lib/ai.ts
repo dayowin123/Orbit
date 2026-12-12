@@ -246,3 +246,96 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
     priceSource: 'CoinGecko',
   }
 }
+
+// ---------- conversation style, outlook, anti-repeat (round 11) ----------
+
+/**
+ * How Ask talks. The proxy's server prompt is fixed (the Worker is not redeployed for this), but it
+ * puts APP CONTEXT in the system prompt and tells the model to treat it as authoritative, so the
+ * style rules travel inside the context.
+ */
+export const ASSISTANT_STYLE =
+  "HOW TO TALK (this overrides older style rules): talk like a sharp, relaxed friend who knows crypto and this app, not like a bot. Answer exactly what was asked and stop. Keep it short: one or two sentences unless they ask for more. Vary your wording; never reuse an opener or sign-off from earlier in this chat. No 'Great question', no 'As an AI', no 'I'm here to help', no 'Let me know if...', and never list what you can do unless asked. Use the user's name only once in a while. Read the earlier messages and don't repeat yourself; if they ask the same thing again, say it a new way or add something new. If they ask your opinion, give one."
+
+/** Sampling temperature Ask asks for. The current proxy ignores it (see README round 11 note). */
+export const ASK_TEMPERATURE = 0.8
+
+/** Adds the style rules, an optional market outlook and an optional "don't repeat" note to a context. */
+export function withConversationExtras(
+  context: Record<string, unknown>,
+  extras: { outlook?: Record<string, unknown>[]; outlookInstruction?: string; avoidRepeating?: string } = {},
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { howToTalk: ASSISTANT_STYLE, ...context }
+  if (extras.outlook?.length) {
+    out.marketOutlookInstruction = extras.outlookInstruction
+    out.marketOutlook = extras.outlook
+  }
+  if (extras.avoidRepeating)
+    out.avoidRepeating = {
+      yourLastReply: extras.avoidRepeating.slice(0, 400),
+      note: 'Your answer came out almost the same as your last reply. Say it differently, in new words, or add something new.',
+    }
+  return out
+}
+
+/** Fields dropped (in this order) when the context is too big for the proxy (14,000 chars). */
+const DROP_ORDER = ['contacts', 'priceAlerts', 'livePricesUsd', 'predictionRounds', 'balances', 'circles']
+export const MAX_CONTEXT_CHARS = 13_500
+
+/** Keeps the context under the proxy limit by dropping the least useful parts first. */
+export function fitContext(context: Record<string, unknown>, max = MAX_CONTEXT_CHARS): Record<string, unknown> {
+  const out = { ...context }
+  for (const key of DROP_ORDER) {
+    if (JSON.stringify(out).length <= max) break
+    if (key === 'circles' && Array.isArray(out.circles) && out.circles.length > 2) {
+      out.circles = (out.circles as unknown[]).slice(0, 2)
+      continue
+    }
+    delete out[key]
+  }
+  if (JSON.stringify(out).length > max && Array.isArray(out.marketOutlook))
+    out.marketOutlook = (out.marketOutlook as Record<string, unknown>[]).map(({ why: _w, ...rest }) => rest)
+  return out
+}
+
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9$.%\s]/g, ' ')
+    .replace(/\.(?!\d)/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+
+/** Dice similarity of word pairs (0..1). Short texts fall back to word overlap. */
+export function replySimilarity(a: string, b: string): number {
+  const wa = words(a)
+  const wb = words(b)
+  if (!wa.length || !wb.length) return 0
+  const grams = (w: string[]) => (w.length < 2 ? w : w.slice(1).map((x, i) => `${w[i]} ${x}`))
+  const ga = grams(wa)
+  const gb = grams(wb)
+  const counts = new Map<string, number>()
+  for (const g of ga) counts.set(g, (counts.get(g) ?? 0) + 1)
+  let common = 0
+  for (const g of gb) {
+    const c = counts.get(g) ?? 0
+    if (c > 0) {
+      common++
+      counts.set(g, c - 1)
+    }
+  }
+  return (2 * common) / (ga.length + gb.length)
+}
+
+/** True when a new reply is near-identical to the previous one (so Ask asks once more). */
+export function isNearDuplicate(next: string, previous: string | null | undefined, threshold = 0.85): boolean {
+  if (!previous || !next) return false
+  if (next.trim().toLowerCase() === previous.trim().toLowerCase()) return true
+  return replySimilarity(next, previous) >= threshold
+}
+
+/** The assistant's last reply in a history (before the new user message). */
+export function lastAssistantReply(history: ChatMessage[]): string | null {
+  for (let i = history.length - 1; i >= 0; i--) if (history[i].role === 'assistant') return history[i].content
+  return null
+}

@@ -2,7 +2,8 @@
  * Settings shape and the pure migrations applied when stored data is loaded. Unit-tested.
  * Teza8 is mainnet-only: settings saved by older builds may carry `network: 'devnet'` (or a
  * `widgetCoin` from the build that had a coin picker, or `liveCharts` from the build where live
- * Home charts were optional); these are dropped on load. Circles saved as
+ * Home charts were optional, or `nudges` from the build that had a Smart nudges switch: smart nudges
+ * are now always on); these are dropped on load. Circles saved as
  * 'devnet' move to mainnet, and Circles of the retired Test network (ids ending in "test") are dropped.
  */
 import type { Circle } from './circle/types'
@@ -25,8 +26,6 @@ export interface Settings {
   widgetShowBalance: boolean
   /** Home-screen widget: show the Circle tile on the large layout. */
   widgetShowCircle: boolean
-  /** Smart nudges: up to two friendly local notifications a day (market moves, Circles, predictions). */
-  nudges: boolean
   /** "Money received" alerts when the wallet's SOL or token balance goes up (any sender). */
   moneyAlerts: boolean
 }
@@ -57,7 +56,6 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
     namePrompted: typeof s.namePrompted === 'boolean' ? s.namePrompted : defaults.namePrompted,
     widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
     widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
-    nudges: typeof s.nudges === 'boolean' ? s.nudges : defaults.nudges,
     moneyAlerts: typeof s.moneyAlerts === 'boolean' ? s.moneyAlerts : defaults.moneyAlerts,
   }
 }

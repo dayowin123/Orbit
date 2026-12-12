@@ -73,11 +73,12 @@ export async function markAppOpened(now = Date.now()) {
 
 /**
  * Asks for notification permission at a moment it makes sense: from the second day the app is
- * opened (never on the very first launch), once. The Settings switch asks directly.
+ * opened (never on the very first launch), once.
  */
 export async function maybeAskNudgePermission(): Promise<void> {
-  const [settings, store] = await Promise.all([loadSettings(), loadNudgeStore()])
-  if (!settings.nudges || store.permissionAsked || store.openDays.length < 2) return
+  // Smart nudges are always on (no switch since round 11; an old stored 'off' is ignored).
+  const store = await loadNudgeStore()
+  if (store.permissionAsked || store.openDays.length < 2) return
   const current = await Notifications.getPermissionsAsync()
   if (current.granted || !current.canAskAgain) {
     await saveNudgeStore({ ...store, permissionAsked: true })
@@ -155,14 +156,9 @@ async function gatherInput(now: number, lastOpenedAt: number | null): Promise<Nu
 /**
  * Plans the next nudge (called by the background task). Runs at most every 3 h, schedules at
  * most one pending nudge at a time, at a random allowed time, within the 2-a-day cap. Does
- * nothing when the switch is off or notifications are not allowed (it never asks from here).
+ * nothing when notifications are not allowed (it never asks from here).
  */
 export async function planNudge(now = Date.now(), rand: () => number = Math.random): Promise<NudgeCategory | null> {
-  const settings = await loadSettings()
-  if (!settings.nudges) {
-    await cancelPendingNudges(false, now)
-    return null
-  }
   const store = await loadNudgeStore()
   if (!shouldPlan(now, store.lastPlannedAt)) return null
   if (store.history.some((h) => h.id && h.at > now)) return null

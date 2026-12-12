@@ -36,7 +36,6 @@ export const DEFAULT_SETTINGS: Settings = {
   namePrompted: false,
   widgetShowBalance: true,
   widgetShowCircle: true,
-  nudges: true,
   moneyAlerts: true,
 }
 

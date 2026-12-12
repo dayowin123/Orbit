@@ -1,4 +1,5 @@
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useCallback } from 'react'
 import { Pressable, View } from 'react-native'
 import {
   Attribution,
@@ -25,6 +26,7 @@ import { useSettings } from '@/components/settings-provider'
 import { cadenceLabel, circleSummary, shortDay } from '@/lib/circle/summary'
 import { Circle } from '@/lib/circle/types'
 import { formatUsd } from '@/lib/pricing'
+import { checkPaymentsAuto } from '@/services/background'
 import { shortAddress } from '@/lib/address'
 
 /** Overlapping member avatars (at most 5, then +N). */
@@ -135,6 +137,14 @@ export default function CirclesScreen() {
     a === me ? resolveAvatar(settings.avatarId, me) : (meta[circleId]?.profiles[a]?.avatar ?? avatarForAddress(a))
   const nameOf = (circleId: string, a: string) =>
     a === me ? 'You' : labels[a] || meta[circleId]?.profiles[a]?.name || shortAddress(a)
+
+  // New Circle payments are looked for whenever this tab is shown (at most once a minute).
+  const hasCircles = circles.length > 0
+  useFocusEffect(
+    useCallback(() => {
+      if (hasCircles) checkPaymentsAuto().catch(() => 0)
+    }, [hasCircles]),
+  )
 
   return (
     <Screen>

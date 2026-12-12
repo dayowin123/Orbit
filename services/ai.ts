@@ -1,4 +1,4 @@
-import { AiReply, ChatMessage, parseAiReply, trimHistory } from '@/lib/ai'
+import { AiReply, ASK_TEMPERATURE, ChatMessage, fitContext, parseAiReply, trimHistory } from '@/lib/ai'
 
 const CHAT_TIMEOUT_MS = 25_000
 
@@ -19,7 +19,12 @@ export async function askTeza8(
     const res = await fetch(`${base}/ai/chat`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ messages: trimHistory(history), context }),
+      // `temperature` is a request for a livelier model; the current proxy ignores unknown fields.
+      body: JSON.stringify({
+        messages: trimHistory(history),
+        context: fitContext(context),
+        temperature: ASK_TEMPERATURE,
+      }),
       signal: ctrl.signal,
     })
     const body = await res.json().catch(() => null)

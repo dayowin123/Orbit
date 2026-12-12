@@ -16,7 +16,6 @@ const DEFAULTS: Settings = {
   namePrompted: false,
   widgetShowBalance: true,
   widgetShowCircle: true,
-  nudges: true,
   moneyAlerts: true,
 }
 
