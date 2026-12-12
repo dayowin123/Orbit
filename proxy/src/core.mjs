@@ -19,6 +19,7 @@ import {
 } from './ai.mjs'
 import { handlePred } from './predict.mjs'
 import { handleJoin } from './join.mjs'
+import { handleIdentity } from './identity.mjs'
 
 export const ROUTES = [
   { pattern: /^\/ping$/, params: [], ttl: 30 },
@@ -191,6 +192,8 @@ export async function handle(request, env, deps = {}) {
   if (url.pathname === '/ai/chat' || url.pathname === '/ai/tts') return handleAi(request, url, env, deps)
   if (url.pathname.startsWith('/circles/')) return handleCircleSync(request, env, deps)
   if (request.method !== 'GET') return json(405, { error: 'Method not allowed' })
+  const identity = handleIdentity(url, env)
+  if (identity) return identity
   if (url.pathname === '/join' || url.pathname === '/join/') return handleJoin(url)
   if (url.pathname.startsWith('/pred/')) {
     try {
@@ -208,6 +211,7 @@ export async function handle(request, env, deps = {}) {
       ai: Boolean(env.AI),
       predictions: Boolean((env.PRED_ESCROW_SECRET || '').trim()),
       circles: Boolean(env.CIRCLE_HUB),
+      assetLinks: Boolean((env.ANDROID_CERT_SHA256 || '').trim()),
     })
   }
   const v = validateRequest(url.pathname, url.searchParams)

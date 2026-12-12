@@ -7,6 +7,7 @@ import { PricedHolding } from '@/services/portfolio'
 import { formatTokenAmount, formatUsd } from '@/lib/pricing'
 import { seriesValues } from '@/lib/sparkline'
 import { space } from '@/constants/theme'
+import { friendlyError } from '@/lib/net-errors'
 
 /** One holding with its 7-day CoinGecko sparkline (/coins/{id}/market_chart?days=7). */
 function HoldingRow({ h, onPress }: { h: PricedHolding; onPress?: () => void }) {
@@ -54,7 +55,7 @@ export function HoldingsSection() {
             />
           </View>
         ))}
-        {portfolio.error ? <Muted>Could not load holdings: {(portfolio.error as Error).message}</Muted> : null}
+        {portfolio.error ? <Muted>{friendlyError(portfolio.error)}</Muted> : null}
       </Card>
     </View>
   )

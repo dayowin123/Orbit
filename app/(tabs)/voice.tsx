@@ -45,6 +45,7 @@ import { loadOutlooks } from '@/services/outlook'
 import { COINGECKO_ATTRIBUTION, SKR_COINGECKO_ID } from '@/lib/config'
 import { usdPrice } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
+import { friendlyError } from '@/lib/net-errors'
 
 export default function VoiceScreen() {
   const router = useRouter()
@@ -232,7 +233,7 @@ export default function VoiceScreen() {
           coingecko = !!r.usedCoinGecko || mentionsPrice(r.text)
         }
       } catch (e) {
-        replyText = `Something went wrong: ${e instanceof Error ? e.message : String(e)}`
+        replyText = friendlyError(e)
       }
     }
     push({ role: 'assistant', content: replyText, coingecko, offline })

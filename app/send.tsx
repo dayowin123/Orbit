@@ -20,6 +20,7 @@ import { Button, Text } from '@/components/ui'
 import { colors, fonts } from '@/constants/theme'
 import { useCircleMeta, useCircles, useCoinMarkets, useLabels, usePortfolio, useWalletAddress } from '@/services/hooks'
 import { useTokenTransfer } from '@/services/pay'
+import { AuthCancelled, sendFromTeza8, useTeza8Portfolio, useTeza8Wallet } from '@/services/teza8-wallet'
 import { cancelScan, expectScan } from '@/services/scan-bus'
 import { shortAddress } from '@/lib/address'
 import { avatarForAddress } from '@/lib/avatars'
@@ -40,8 +41,9 @@ import {
   solscanTxUrl,
   typedToBaseUnits,
 } from '@/lib/send'
+import { friendlyError } from '@/lib/net-errors'
 
-type Params = { to?: string; amount?: string; token?: string; name?: string }
+type Params = { to?: string; amount?: string; token?: string; name?: string; from?: string }
 
 const APath = Animated.createAnimatedComponent(Path)
 
@@ -69,7 +71,15 @@ function SendForm({ me }: { me: string }) {
   const params = useLocalSearchParams<Params>()
   const router = useRouter()
   const qc = useQueryClient()
-  const portfolio = usePortfolio()
+  const phantomPortfolio = usePortfolio()
+  const teza8 = useTeza8Wallet()
+  const teza8Portfolio = useTeza8Portfolio()
+  // Sends go from the Teza8 Wallet by default (fingerprint, no app switch); Phantom is one tap away.
+  const [fromChoice, setFrom] = useState<'teza8' | 'phantom' | null>(() =>
+    params.from === 'phantom' ? 'phantom' : params.from === 'teza8' ? 'teza8' : null,
+  )
+  const from: 'teza8' | 'phantom' = fromChoice ?? (teza8.address ? 'teza8' : 'phantom')
+  const portfolio = from === 'teza8' ? teza8Portfolio : phantomPortfolio
   const { circles } = useCircles()
   const { labels } = useLabels()
   const { meta } = useCircleMeta()
@@ -174,12 +184,13 @@ function SendForm({ me }: { me: string }) {
     setBusy(true)
     setError(null)
     try {
-      const res = await transfer({
+      const req = {
         recipient: to.trim(),
         mint: isSol ? null : coin.mint,
         decimals: coin.decimals,
         amountRaw,
-      })
+      }
+      const res = from === 'teza8' ? await sendFromTeza8(req) : await transfer(req)
       const who = toName || nameOf(to.trim()) || shortAddress(to.trim())
       setDone({
         signature: res.signature,
@@ -187,9 +198,10 @@ function SendForm({ me }: { me: string }) {
         text: `${baseUnitsToDecimal(amountRaw, coin.decimals)} ${coin.symbol} to ${who}`,
       })
       qc.invalidateQueries({ queryKey: ['portfolio'] })
+      qc.invalidateQueries({ queryKey: ['activity'] })
       setTimeout(() => qc.invalidateQueries({ queryKey: ['portfolio'] }), 8000)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (!(e instanceof AuthCancelled)) setError(friendlyError(e))
     } finally {
       setBusy(false)
     }
@@ -207,6 +219,12 @@ function SendForm({ me }: { me: string }) {
   const usdValue = unit === 'coin' ? (price !== null ? coinAmount * price : null) : Number(text) || 0
   const showAmountError = !amountCheck.ok && text !== '' && amountCheck.error !== 'Enter an amount'
   const showToProblem = touched && to !== '' && (!toCheck.ok || toCheck.warning)
+  // Not enough in the Teza8 Wallet: offer a top up from Phantom, or sending from Phantom instead.
+  const short =
+    from === 'teza8' &&
+    !portfolio.isLoading &&
+    (coin.balanceRaw === 0n ||
+      (amountRaw !== null && amountRaw > 0n && !amountCheck.ok && amountCheck.error !== 'Enter an amount'))
 
   return (
     <View style={{ flex: 1 }}>
@@ -216,6 +234,30 @@ function SendForm({ me }: { me: string }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {teza8.address ? (
+          <View style={st.from} accessibilityRole="tablist">
+            {(['teza8', 'phantom'] as const).map((w) => {
+              const on = from === w
+              return (
+                <Pressable
+                  key={w}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => {
+                    setFrom(w)
+                    setMint(null)
+                    setError(null)
+                  }}
+                  style={[st.fromTab, on && st.fromOn]}
+                >
+                  <Text style={[st.fromText, on && { color: colors.text }]}>
+                    {w === 'teza8' ? 'From Teza8 Wallet' : 'From Phantom'}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        ) : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {coins.map((c) => {
             const on = c.mint === coin.mint
@@ -299,6 +341,35 @@ function SendForm({ me }: { me: string }) {
           </View>
           {showAmountError && !amountCheck.ok ? <Text style={st.err}>{amountCheck.error}</Text> : null}
         </View>
+        {short ? (
+          <View style={st.short}>
+            <Text style={{ fontSize: 13.5, color: colors.text }}>
+              Your Teza8 Wallet has {formatCoinBalance(coin.amount)} {coin.symbol}.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button
+                title="Top up from Phantom"
+                variant="secondary"
+                style={{ flex: 1 }}
+                onPress={() =>
+                  router.push({
+                    pathname: '/topup',
+                    params: {
+                      coin: coin.symbol === 'USDC' ? 'USDC' : 'SOL',
+                      amount: amountRaw ? baseUnitsToDecimal(amountRaw, coin.decimals) : '',
+                    },
+                  })
+                }
+              />
+              <Button
+                title="Send from Phantom"
+                variant="secondary"
+                style={{ flex: 1 }}
+                onPress={() => setFrom('phantom')}
+              />
+            </View>
+          </View>
+        ) : null}
 
         <View style={st.field}>
           {selected ? (
@@ -404,7 +475,7 @@ function SendForm({ me }: { me: string }) {
 
       <View style={{ paddingTop: 10, paddingBottom: bottomPad }}>
         <MotionButton
-          label={busy ? 'Confirm in your wallet' : 'Send'}
+          label={busy ? (from === 'teza8' ? 'Confirm with your fingerprint' : 'Confirm in Phantom') : 'Send'}
           variant="primary"
           height={56}
           radius={17}
@@ -490,6 +561,27 @@ const st = StyleSheet.create({
     borderColor: colors.border,
   },
   coinOn: { borderColor: colors.accent, backgroundColor: '#161A26' },
+  from: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 13,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 12,
+  },
+  fromTab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
+  fromOn: { backgroundColor: colors.cardAlt },
+  fromText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.muted },
+  short: {
+    marginTop: 12,
+    gap: 10,
+    padding: 14,
+    borderRadius: 15,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.amber,
+  },
   coinImg: { width: 26, height: 26, borderRadius: 13 },
   coinFallback: { backgroundColor: colors.cardAlt, alignItems: 'center', justifyContent: 'center' },
   coinSym: { fontSize: 13.5, fontFamily: fonts.semibold, color: colors.text },

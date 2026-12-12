@@ -9,6 +9,8 @@
  * Testnet Mode) can open and show nothing for a mainnet request, so the timeout text mentions it.
  */
 
+import { friendlyError, isNetworkError } from './net-errors'
+
 export const CONNECT_TIMEOUT_MS = 60_000
 export const SIGN_TIMEOUT_MS = 120_000
 /** After Teza8 comes back to the foreground with a wallet request still open, wait this long before calling it closed. */
@@ -108,6 +110,7 @@ export function walletErrorMessage(e: unknown, stage: WalletStage = 'connect'): 
       : 'You cancelled the payment in your wallet. Nothing was sent.'
   if (shouldResetAuthorization(e, stage))
     return 'Your wallet did not accept the saved connection, so Teza8 cleared it. Tap Retry to connect again.'
-  if (/cluster|chain|network/i.test(raw)) return `Network mismatch. ${MAINNET_HINT}`
-  return raw || 'Something went wrong with the wallet.'
+  if (isNetworkError(e)) return friendlyError(e)
+  if (/cluster|chain mismatch|wrong network|network mismatch/i.test(raw)) return `Network mismatch. ${MAINNET_HINT}`
+  return friendlyError(raw, 'Something went wrong with the wallet. Please try again.')
 }

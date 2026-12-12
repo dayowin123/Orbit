@@ -22,6 +22,7 @@ import { Text } from '@/components/ui'
 import { colors, fonts } from '@/constants/theme'
 import { useCoinMarkets, useWalletAddress } from '@/services/hooks'
 import { useProfile } from '@/services/profile'
+import { useTeza8Wallet } from '@/services/teza8-wallet'
 import { modulesPath, qrRings } from '@/lib/qr-layout'
 import { NETWORK_WARNING, RECEIVE_HINT, ReceiveKind, SAME_ADDRESS_NOTE, receiveShareMessage } from '@/lib/receive'
 
@@ -45,10 +46,34 @@ const HINT = RECEIVE_HINT
  */
 export default function ReceiveSheet() {
   const me = useWalletAddress()
+  const teza8 = useTeza8Wallet()
+  const [which, setWhich] = useState<'teza8' | 'phantom'>('teza8')
+  const showTeza8 = which === 'teza8' && !!teza8.address
+  const address = showTeza8 ? teza8.address! : me
   return (
     <Sheet title="Receive">
-      {me ? (
-        <ReceiveBody address={me} />
+      {me && teza8.address ? (
+        <View style={rs.toggle} accessibilityRole="tablist">
+          {(['teza8', 'phantom'] as const).map((w) => {
+            const on = (w === 'teza8') === showTeza8
+            return (
+              <Pressable
+                key={w}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setWhich(w)}
+                style={[rs.toggleTab, on && rs.toggleOn]}
+              >
+                <Text style={[rs.toggleText, on && { color: '#F0F3FF' }]}>
+                  {w === 'teza8' ? 'Teza8 Wallet' : 'Phantom'}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
+      {me && address ? (
+        <ReceiveBody key={address} address={address} label={showTeza8 ? 'Teza8 Wallet' : 'Phantom'} />
       ) : (
         <View style={{ paddingTop: 8 }}>
           <ConnectCard />
@@ -58,7 +83,7 @@ export default function ReceiveSheet() {
   )
 }
 
-function ReceiveBody({ address }: { address: string }) {
+function ReceiveBody({ address, label }: { address: string; label: string }) {
   const profile = useProfile()
   const markets = useCoinMarkets(['solana', 'usd-coin'])
   const icons = useMemo(() => new Map((markets.data ?? []).map((m) => [m.id, m.image])), [markets.data])
@@ -90,7 +115,7 @@ function ReceiveBody({ address }: { address: string }) {
       <View style={rs.who}>
         <Avatar id={profile.avatar} size={24} />
         <Text style={{ fontSize: 15, fontFamily: fonts.semibold, color: colors.text }}>
-          {profile.name || 'Your wallet'}
+          {profile.name ? `${profile.name} · ${label}` : label}
         </Text>
       </View>
       <Text
@@ -279,6 +304,18 @@ function QrCard({ value }: { value: string }) {
 }
 
 const rs = StyleSheet.create({
+  toggle: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 13,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  toggleTab: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
+  toggleOn: { backgroundColor: colors.cardAlt },
+  toggleText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.muted },
   chips: { flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' },
   chip: {
     flexDirection: 'row',

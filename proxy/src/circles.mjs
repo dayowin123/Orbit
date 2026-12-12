@@ -3,7 +3,9 @@
  *
  *   POST /circles/publish  { circle, token, profile?: {name, avatar}, names?: {addr: name} }
  *        The host publishes (or updates) a Circle. `token` is a random secret only the host's
- *        phone holds; the hub stores its SHA-256. The first publish of an id claims it.
+ *        phone holds; the hub stores its SHA-256. The first publish of an id claims it, and every
+ *        later publish (host edits: name, share, schedule for future rounds, removing a member)
+ *        must carry the same token, so members can never edit a Circle.
  *   POST /circles/join     { id, address, name?, avatar?, ts, sig }
  *        Someone who scanned the invite joins. `sig` is their wallet's Ed25519 signature
  *        (base58) of joinMessage(id, address, ts), so nobody can add a wallet they don't hold.
@@ -61,11 +63,40 @@ export function validateCircle(c) {
   if (!Array.isArray(c.members) || c.members.length < 1 || c.members.length > MAX_MEMBERS) return 'bad members'
   if (new Set(c.members).size !== c.members.length) return 'duplicate member'
   if (!c.members.every(isAddress)) return 'bad member address'
+  if (c.schedule !== undefined && c.schedule !== null && !validSchedule(c.schedule)) return 'bad schedule'
   return null
 }
 
+/** Host edits for future rounds: segments { from, amountUsd, cadence, date }, from 1, increasing. */
+export function validSchedule(s) {
+  if (!Array.isArray(s) || s.length < 1 || s.length > MAX_MEMBERS) return false
+  let last = 0
+  for (const g of s) {
+    if (!g || typeof g !== 'object') return false
+    if (!Number.isInteger(g.from) || g.from <= last || g.from > MAX_MEMBERS) return false
+    const amt = Number(g.amountUsd)
+    if (!Number.isFinite(amt) || amt < 0.01 || amt > 1_000_000) return false
+    if (g.cadence !== 'weekly' && g.cadence !== 'biweekly') return false
+    if (!DATE_RE.test(String(g.date ?? '')) || Number.isNaN(Date.parse(g.date))) return false
+    last = g.from
+  }
+  return s[0].from === 1
+}
+
+/** True when the terms members see changed (name, share, cadence, dates). */
+export function termsChanged(a, b) {
+  if (!a || !b) return false
+  return (
+    a.name !== b.name ||
+    a.amountUsd !== b.amountUsd ||
+    a.cadence !== b.cadence ||
+    a.startDate !== b.startDate ||
+    JSON.stringify(a.schedule ?? null) !== JSON.stringify(b.schedule ?? null)
+  )
+}
+
 function pickCircle(c) {
-  return {
+  const out = {
     id: c.id,
     name: String(c.name).trim(),
     amountUsd: Number(c.amountUsd),
@@ -74,6 +105,14 @@ function pickCircle(c) {
     members: [...c.members],
     network: 'mainnet',
   }
+  if (Array.isArray(c.schedule))
+    out.schedule = c.schedule.map((g) => ({
+      from: g.from,
+      amountUsd: Number(g.amountUsd),
+      cadence: g.cadence,
+      date: g.date,
+    }))
+  return out
 }
 
 async function sha256Hex(text) {
@@ -163,6 +202,8 @@ export async function publish(store, body, nowMs = Date.now()) {
   const before = new Set(prev?.circle.members ?? [host])
   for (const a of circle.members) if (!before.has(a)) activity.push({ t: nowMs, kind: 'add', who: a, by: host })
   for (const a of before) if (!circle.members.includes(a)) activity.push({ t: nowMs, kind: 'remove', who: a, by: host })
+  // Only the host token reaches this line, so an edit is always the host's.
+  if (prev && termsChanged(prev.circle, circle)) activity.push({ t: nowMs, kind: 'edit', who: host, by: host })
   const rec = {
     circle,
     host,

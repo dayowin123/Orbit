@@ -20,6 +20,22 @@ export interface Circle {
   members: string[]
   /** Always 'mainnet'. Circles saved by older builds as 'devnet' are migrated on load. */
   network: 'mainnet'
+  /**
+   * Terms over time, set when the host edits a running Circle. Each segment starts at round `from`
+   * (due on `date`) and applies its share and cadence to that round and every later one, until the
+   * next segment. Absent: one segment from round 1 with the top-level fields. When present, the
+   * top-level amountUsd/cadence are the latest terms and startDate is round 1's date.
+   */
+  schedule?: TermSegment[]
+}
+
+export interface TermSegment {
+  /** First round (1-based) these terms apply to. */
+  from: number
+  amountUsd: number
+  cadence: Cadence
+  /** YYYY-MM-DD due date (UTC) of round `from`. */
+  date: string
 }
 
 /**

@@ -5,6 +5,8 @@ compatibility_date = "2026-12-01"
 [vars]
 COINGECKO_PLAN = "demo"
 # Secret, never commit it:  npx wrangler secret put COINGECKO_API_KEY
+# App signing cert for /.well-known/assetlinks.json (Mobile Wallet Adapter identity):
+#   npx wrangler secret put ANDROID_CERT_SHA256   (SHA-256 fingerprints, comma-separated)
 
 # Workers AI (free daily allocation) for /ai/chat and /ai/tts. No key needed: wrangler binds it on deploy.
 [ai]

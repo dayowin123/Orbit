@@ -1,4 +1,11 @@
-import { useMobileWallet } from '@wallet-ui/react-native-web3js'
+import {
+  toUint8Array,
+  transact,
+  useMobileWallet,
+  WalletAuthorization,
+  type Web3MobileWallet,
+} from '@wallet-ui/react-native-web3js'
+import { PublicKey, VersionedTransaction } from '@solana/web3.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { clearWalletAuthorization, queryClient } from '@/components/app-providers'
@@ -120,24 +127,90 @@ export function useWalletConnect() {
   return { connect: run, reset, busy, problem, dismiss: () => setProblem(null) }
 }
 
+type AuthResult = Awaited<ReturnType<Web3MobileWallet['authorize']>>
+
+/** Builds the saved authorization record from a wallet's authorize/reauthorize answer. */
+export function authorizationFromResult(res: AuthResult, previous?: WalletAuthorization | null): WalletAuthorization {
+  const accounts = res.accounts.map((a) => {
+    const pk = new PublicKey(toUint8Array(a.address))
+    return {
+      address: pk,
+      addressBase64: a.address,
+      icon: a.icon,
+      label: a.label ?? `${pk.toBase58().slice(0, 4)}..${pk.toBase58().slice(-4)}`,
+      publicKey: pk,
+    }
+  })
+  const prev = previous?.selectedAccount
+  const selectedAccount = (prev && accounts.find((a) => a.addressBase64 === prev.addressBase64)) || accounts[0]
+  return { accounts, authToken: res.auth_token, selectedAccount } as unknown as WalletAuthorization
+}
+
+/**
+ * One Mobile Wallet Adapter session that reuses the saved auth token. Inside the session Teza8
+ * first reauthorizes with the stored token (authorize + auth_token, MWA 2.0) (Phantom answers without showing its Connect
+ * sheet again); only if the wallet rejects the token does it authorize once from scratch, and the
+ * new token is saved for next time. Every payment and message signature goes through here.
+ */
+export function useWalletSession() {
+  const mw = useMobileWallet()
+  const { identity, chain, store } = mw
+  const cache = mw.cache
+  const run = useCallback(
+    async <T>(work: (wallet: Web3MobileWallet, account: WalletAuthorization['selectedAccount']) => Promise<T>) =>
+      transact(async (wallet: Web3MobileWallet) => {
+        const saved = ((await cache?.get()) ?? null) as WalletAuthorization | null
+        let auth: WalletAuthorization | null = null
+        if (saved?.authToken) {
+          try {
+            // MWA 2.0 reauthorize: authorize with the saved token (no Connect sheet when it is accepted).
+            const res = await wallet.authorize({ auth_token: saved.authToken, chain, identity })
+            auth = authorizationFromResult(res, saved)
+          } catch (e) {
+            // A cancelled request is the person's answer: never turn it into a fresh Connect.
+            if (isUserCancel(e) && !shouldResetAuthorization(e, 'sign')) throw e
+          }
+        }
+        if (!auth) auth = authorizationFromResult(await wallet.authorize({ chain, identity }), saved)
+        await store.persist(auth)
+        return work(wallet, auth.selectedAccount)
+      }),
+    [identity, chain, store, cache],
+  )
+  const signAndSend = useCallback(
+    (tx: VersionedTransaction, minContextSlot: number) =>
+      run(async (wallet) => (await wallet.signAndSendTransactions({ transactions: [tx], minContextSlot }))[0]),
+    [run],
+  )
+  const signMessage = useCallback(
+    (msg: Uint8Array) =>
+      run(
+        async (wallet, account) =>
+          (await wallet.signMessages({ addresses: [account.addressBase64], payloads: [msg] }))[0] as Uint8Array,
+      ),
+    [run],
+  )
+  return { signAndSend, signMessage }
+}
+
 /**
  * Signs a plain text message with the connected wallet (Mobile Wallet Adapter sign_messages): one
  * approval, no transaction, no fee. Returns the Ed25519 signature in base58. Wallets return the
  * signed payload as message + signature, so the signature is the last 64 bytes.
  */
 export function useSignText() {
-  const { signMessages } = useMobileWallet()
+  const { signMessage } = useWalletSession()
   return useCallback(
     async (text: string): Promise<string> => {
       const msg = new TextEncoder().encode(text)
       const signed = (await rejectOnReturn(
-        withTimeout(signMessages(msg), SIGN_TIMEOUT_MS, 'sign'),
+        withTimeout(signMessage(msg), SIGN_TIMEOUT_MS, 'sign'),
         'sign',
       )) as Uint8Array
       const bytes = signed instanceof Uint8Array ? signed : new Uint8Array(signed as ArrayLike<number>)
       if (bytes.length < 64) throw new Error('The wallet did not return a signature')
       return base58Encode(bytes.slice(bytes.length - 64))
     },
-    [signMessages],
+    [signMessage],
   )
 }

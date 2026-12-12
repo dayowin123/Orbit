@@ -1,21 +1,31 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Linking } from 'react-native'
-import { Body, Button, Card, Chip, Display, ErrorCard, ErrorText, H2, Muted, Num, Row, Screen } from '@/components/ui'
+import { Linking, Pressable } from 'react-native'
+import { Body, Button, Card, Display, ErrorCard, ErrorText, H2, Muted, Num, Row, Screen, Text } from '@/components/ui'
 import { Icon } from '@/components/icon'
 import { colors } from '@/constants/theme'
 import { ConnectCard } from '@/components/connect-card'
 import { useSettings } from '@/components/settings-provider'
-import { useCirclePayments, useCircles, useLabels, useMarket, useQuote, useWalletAddress } from '@/services/hooks'
+import {
+  useCirclePayments,
+  useCircles,
+  useLabels,
+  useMarket,
+  usePortfolio,
+  useQuote,
+  useWalletAddress,
+} from '@/services/hooks'
+import { balanceProblem, CoinOption, coinStates, pickDefaultCoin } from '@/lib/coin-pick'
 import { TransferRequest, useTokenTransfer } from '@/services/pay'
 import { speak } from '@/services/tts'
-import { recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
+import { amountForRound, recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
 import { buildMemo } from '@/lib/memo'
 import { isValidAddress, shortAddress } from '@/lib/address'
 import { COINGECKO_ATTRIBUTION, explorerTxUrl } from '@/lib/config'
 import { formatUsd, usdPrice } from '@/lib/pricing'
-import { isPriceStale, isQuoteExpired, priceLabel, Quote, VOLATILE_BUFFER_BPS } from '@/lib/quote'
+import { amountForUsd, isPriceStale, isQuoteExpired, priceLabel, Quote, VOLATILE_BUFFER_BPS } from '@/lib/quote'
 import { deploymentOf, getPayToken, isPayable, PayTokenSymbol, tokensFor } from '@/lib/tokens'
+import { friendlyError } from '@/lib/net-errors'
 
 type Params = {
   kind: 'contribute' | 'send'
@@ -33,7 +43,7 @@ function defaultToken(wanted: string | undefined): PayTokenSymbol {
   return tokensFor()[0].symbol
 }
 
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const errorMessage = (e: unknown) => friendlyError(e)
 
 function Done({ signature, pending, onDone }: { signature: string; pending: boolean; onDone: () => void }) {
   return (
@@ -81,23 +91,45 @@ function Contribute({ p, me }: { p: Params; me: string }) {
   const { labels } = useLabels()
   const transfer = useTokenTransfer()
   const circle = circles.find((c) => c.id === p.circleId)
-  const [picked, setToken] = useState<PayTokenSymbol>(() => defaultToken(p.token))
-  const token = defaultToken(picked)
+  const round = Number(p.round)
+  const share = circle && round >= 1 ? amountForRound(circle, round) : null
+  const portfolio = usePortfolio()
+  const market = useMarket()
+  // Balance per payable coin (Phantom) and what the share costs in it at the live price.
+  const options: CoinOption[] = tokensFor().map((t) => {
+    const d = t.networks.mainnet!
+    const h = portfolio.data?.holdings.find((x) => x.mint === (d.mint ?? 'SOL'))
+    const price = market.data ? usdPrice(market.data, t.coingeckoId) : null
+    let needRaw: bigint | null = null
+    try {
+      if (share && price) needRaw = amountForUsd(share, price, d.decimals, t.stable ? 0 : VOLATILE_BUFFER_BPS)
+    } catch {}
+    return {
+      symbol: t.symbol,
+      balanceRaw: portfolio.data ? BigInt(h?.amountRaw ?? '0') : null,
+      needRaw,
+      decimals: d.decimals,
+    }
+  })
+  const solRaw = portfolio.data ? BigInt(portfolio.data.holdings.find((x) => x.mint === 'SOL')?.amountRaw ?? '0') : null
+  const states = coinStates(options, solRaw)
+  const [picked, setToken] = useState<PayTokenSymbol | null>(null)
+  const token = picked ?? pickDefaultCoin(states, p.token && isPayable(p.token) ? p.token : null)
+  const tokenState = states.find((x) => x.symbol === token)
   const payments = useCirclePayments(circle)
   // While the wallet signs (and after success) the quote is frozen so the memo and amount on screen match the tx.
   const [locked, setLocked] = useState<Quote | null>(null)
-  const q = useQuote(locked ? null : token, circle?.amountUsd ?? null)
+  const q = useQuote(locked ? null : token, share)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [signature, setSignature] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const round = Number(p.round)
 
   let problem: string | null = null
   let recipient: string | null = null
   if (!circle) problem = 'Circle not found on this phone'
   else if (!circle.members.includes(me)) problem = 'Your connected wallet is not a member of this Circle'
-  else if (!(circle.amountUsd > 0)) problem = 'This Circle has no dollar share set, so there is nothing to pay'
+  else if (!(share && share > 0)) problem = 'This Circle has no dollar share set, so there is nothing to pay'
   else {
     recipient = recipientForRound(circle, round)
     if (recipient === me) problem = 'You collect this round, so there is nothing to pay'
@@ -111,7 +143,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           circleId: circle.id,
           round,
           member: me,
-          usd: circle.amountUsd,
+          usd: share!,
           token,
           priceUsd: quote.priceUsd,
           ts: Math.floor(quote.quotedAt / 1000),
@@ -124,6 +156,13 @@ function Contribute({ p, me }: { p: Params; me: string }) {
     if (isQuoteExpired(quote)) {
       q.refresh()
       setError(new Error('The price quote expired. A fresh CoinGecko price is loading, then approve again.'))
+      return
+    }
+    // Check the balance before Phantom opens, so it never shows a payment that cannot go through.
+    const opt = options.find((o) => o.symbol === token)
+    const short = opt ? balanceProblem(opt, solRaw, quote.amountRaw) : null
+    if (short) {
+      setError(new Error(short))
       return
     }
     setBusy(true)
@@ -141,7 +180,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
       setSignature(res.signature)
       setPending(res.status === 'pending')
       payments.refetch()
-      if (p.speak === '1') say(`Done. You paid your ${circle.amountUsd} dollar share in ${token} to ${recipientName}.`)
+      if (p.speak === '1') say(`Done. You paid your ${share} dollar share in ${token} to ${recipientName}.`)
     } catch (e) {
       setLocked(null)
       setError(e)
@@ -158,18 +197,46 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           <Muted>
             {circle.name} · round {round} · to {recipientName}
           </Muted>
-          <Display>{formatUsd(circle.amountUsd)}</Display>
-          <Muted>Your share, set in US dollars. Pick the token to pay it in:</Muted>
-          <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>
-            {tokensFor().map((t) => (
-              <Chip
-                key={t.symbol}
-                label={t.symbol}
-                active={token === t.symbol}
-                onPress={() => !locked && setToken(t.symbol)}
-              />
-            ))}
+          <Display>{formatUsd(share ?? 0)}</Display>
+          <Muted>Your share, set in US dollars. Pay it in a coin you hold:</Muted>
+          <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start', gap: 8 }}>
+            {states.map((t) => {
+              const on = token === t.symbol
+              return (
+                <Pressable
+                  key={t.symbol}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on, disabled: t.disabled }}
+                  accessibilityLabel={t.note ? `${t.symbol}. ${t.note}` : t.symbol}
+                  disabled={t.disabled || !!locked}
+                  onPress={() => setToken(t.symbol)}
+                  style={{
+                    paddingVertical: 8,
+                    paddingHorizontal: 14,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: on ? colors.accent : colors.border,
+                    backgroundColor: on ? colors.accentSoft : 'transparent',
+                    opacity: t.disabled ? 0.4 : 1,
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: on ? colors.text : colors.muted }}>
+                    {t.symbol}
+                  </Text>
+                </Pressable>
+              )
+            })}
           </Row>
+          {tokenState?.note ? (
+            <Muted style={{ color: colors.amber }}>{tokenState.note}</Muted>
+          ) : states.every((x) => x.disabled) ? null : portfolio.isLoading ? (
+            <Muted>Checking your balances…</Muted>
+          ) : null}
+          {states.length && states.every((x) => x.disabled) ? (
+            <Muted style={{ color: colors.amber }}>
+              Phantom does not hold enough of any coin for this share. Add SOL or USDC to Phantom, then come back.
+            </Muted>
+          ) : null}
         </Card>
       ) : null}
 
@@ -244,7 +311,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           <Button
             title={quote ? `Approve ${quote.amount} ${token} in wallet` : 'Approve in wallet'}
             loading={busy}
-            disabled={!quote || !!problem || q.loading}
+            disabled={!quote || !!problem || q.loading || !!tokenState?.disabled}
             onPress={approve}
           />
           <Button title="Cancel" variant="secondary" onPress={() => router.back()} />

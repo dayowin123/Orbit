@@ -62,7 +62,7 @@ export function circleSummary(
     paid: st.paid.length,
     owed,
     progress: owed > 0 ? st.paid.length / owed : 0,
-    payoutUsd: potUsd(circle),
+    payoutUsd: potUsd(circle, info.round),
     collector: info.recipient,
     payoutDate: info.dueDate,
     myRound,

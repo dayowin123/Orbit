@@ -38,6 +38,13 @@ npx wrangler deploy                        # wrangler.toml binds Workers AI ([ai
 npx wrangler secret put COINGECKO_API_KEY  # first deploy only; the secret survives redeploys
 ```
 
+App identity for Mobile Wallet Adapter (`/icon.png` and `/.well-known/assetlinks.json`): set the SHA-256 of the
+APK signing certificate (from `eas credentials -p android`), several separated by commas:
+
+```bash
+npx wrangler secret put ANDROID_CERT_SHA256
+```
+
 On Windows PowerShell use `npx.cmd wrangler deploy`. Check it: `https://<worker>/health` should show `"ai": true`.
 
 **Render** – the repo root has `render.yaml` (free web service, `rootDir: proxy`). In Render: New → Blueprint → select the repo → set `COINGECKO_API_KEY`. Free instances sleep when idle; the first request after a nap takes ~30 s.

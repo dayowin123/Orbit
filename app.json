@@ -31,7 +31,9 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_CONTACTS",
         "android.permission.POST_NOTIFICATIONS",
-        "android.permission.WRITE_CONTACTS"
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ]
     },
     "web": {
@@ -122,6 +124,13 @@
             "./assets/fonts/Inter_500Medium.ttf",
             "./assets/fonts/Inter_600SemiBold.ttf"
           ]
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Teza8 uses Face ID to confirm sends from your Teza8 Wallet."
         }
       ]
     ],

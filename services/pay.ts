@@ -2,7 +2,7 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { useCallback } from 'react'
 import { SIGN_TIMEOUT_MS, shouldResetAuthorization, walletErrorMessage, withTimeout } from '@/lib/wallet-errors'
 import { buildTransfer, waitForSignature } from './solana'
-import { rejectOnReturn, resetWalletConnection } from './wallet'
+import { rejectOnReturn, resetWalletConnection, useWalletSession } from './wallet'
 
 export interface TransferRequest {
   recipient: string
@@ -41,7 +41,8 @@ export class WalletActionError extends Error {
  * The payer must already be connected: the confirm screen shows Connect first.
  */
 export function useTokenTransfer() {
-  const { account, connection, signAndSendTransactions, disconnect } = useMobileWallet()
+  const { account, connection, disconnect } = useMobileWallet()
+  const { signAndSend } = useWalletSession()
   return useCallback(
     async (req: TransferRequest): Promise<TransferResult> => {
       if (!account) throw new WalletActionError('Connect your wallet first.')
@@ -49,10 +50,7 @@ export function useTokenTransfer() {
       const { tx, minContextSlot, blockhash } = await buildTransfer(connection, { payer, ...req })
       let signature: string
       try {
-        signature = await rejectOnReturn(
-          withTimeout(signAndSendTransactions(tx, minContextSlot), SIGN_TIMEOUT_MS, 'sign'),
-          'sign',
-        )
+        signature = await rejectOnReturn(withTimeout(signAndSend(tx, minContextSlot), SIGN_TIMEOUT_MS, 'sign'), 'sign')
       } catch (e) {
         if (shouldResetAuthorization(e, 'sign')) await resetWalletConnection(disconnect)
         throw new WalletActionError(walletErrorMessage(e, 'sign'), e)
@@ -63,6 +61,6 @@ export function useTokenTransfer() {
         throw new WalletActionError('The network did not include the transaction in time. Nothing was paid; try again.')
       return { signature, status: state === 'confirmed' ? 'confirmed' : 'pending' }
     },
-    [account, connection, signAndSendTransactions, disconnect],
+    [account, connection, signAndSend, disconnect],
   )
 }

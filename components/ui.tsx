@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors, fontForWeight, fonts, radius, space, type } from '@/constants/theme'
 import { COINGECKO_ATTRIBUTION, GECKOTERMINAL_ATTRIBUTION } from '@/lib/config'
+import { friendlyError, isNetworkError } from '@/lib/net-errors'
 import { Icon, IconName } from './icon'
 import { TopGlow } from './top-glow'
 import { FocusedTeza8Logo } from './teza8-logo-animated'
@@ -565,10 +566,15 @@ export function Attribution({ onchain }: { onchain?: boolean }) {
   )
 }
 
+/**
+ * One short line for a failure. Network and server failures never show raw text: they read
+ * "Can't reach Teza8 right now. Retrying…" in a calm colour while the query retries.
+ */
 export function ErrorText({ error }: { error: unknown }) {
   if (!error) return null
-  const msg = error instanceof Error ? error.message : String(error)
-  return <Text style={[styles.small, { color: colors.red }]}>{msg}</Text>
+  const msg = friendlyError(error)
+  const calm = isNetworkError(error)
+  return <Text style={[styles.small, { color: calm ? colors.muted : colors.red }]}>{msg}</Text>
 }
 
 /** A clear error with a Retry button (wallet connect, price service). */
@@ -591,7 +597,7 @@ export function ErrorCard({
         <Icon name="alert" size={18} color={colors.red} />
         <Text style={[styles.text, { fontWeight: '600', flex: 1 }]}>{title}</Text>
       </Row>
-      <Text style={styles.muted}>{message}</Text>
+      <Text style={styles.muted}>{friendlyError(message)}</Text>
       {onRetry || secondary ? (
         <Row style={{ gap: space.sm }}>
           {onRetry ? <Button title={retryLabel} icon="refresh" onPress={onRetry} style={{ flex: 1 }} /> : null}

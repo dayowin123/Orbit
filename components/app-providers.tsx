@@ -12,21 +12,23 @@ import {
 import { SettingsProvider, useSettings } from '@/components/settings-provider'
 import { resolveAvatar } from '@/lib/avatars'
 import { syncCircles } from '@/services/circle-sync'
-import { RPC_URL, SOLANA_CHAIN } from '@/lib/config'
+import { IDENTITY_URI, RPC_URL, SOLANA_CHAIN } from '@/lib/config'
 import { LEGACY_WALLET_KEYS } from '@/lib/settings'
+import { retryDelay, shouldRetry } from '@/lib/net-errors'
 import { CONNECTION_CONFIG } from '@/services/solana'
 import { saveWalletAddress } from '@/services/storage'
 
 /**
- * MWA app identity (same shape as the Solana Mobile Expo template): `uri` is an absolute https URL
- * and `icon` a path relative to it, which resolves to
- * https://github.com/dayowin123/Orbit/raw/main/assets/images/icon.png. Wallets show this name/icon
- * on the approval sheet; Phantom keys its "connected apps" list by the uri.
+ * MWA app identity. `uri` is the Teza8 Worker's https origin and `icon` a path relative to it
+ * (https://orbit-coingecko-proxy.bromo981.workers.dev/icon.png, served by the Worker). The Worker
+ * also serves /.well-known/assetlinks.json naming this app (package com.dayowin.teza8 and its
+ * signing certificate), so wallets can verify the identity instead of showing "This app's
+ * identity could not be verified". Phantom keys its connected apps by this uri.
  */
 export const APP_IDENTITY = {
   name: 'Teza8',
-  uri: 'https://github.com/dayowin123/Orbit',
-  icon: 'Orbit/raw/main/assets/images/icon.png',
+  uri: IDENTITY_URI,
+  icon: 'icon.png',
 }
 
 /**
@@ -76,7 +78,10 @@ export async function clearWalletAuthorization() {
   await AsyncStorage.multiRemove([WALLET_AUTH_KEY, ...LEGACY_WALLET_KEYS]).catch(() => {})
 }
 
-export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 30_000 } } })
+// Network failures retry with backoff (1 s, 2 s, 4 s, 8 s) and the last good data stays on screen.
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: shouldRetry, retryDelay, staleTime: 30_000 } },
+})
 
 // Remove authorization records written by builds that had a devnet/mainnet switch.
 AsyncStorage.multiRemove(LEGACY_WALLET_KEYS).catch(() => {})

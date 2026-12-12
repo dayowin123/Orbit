@@ -15,6 +15,7 @@ import { avatarForAddress } from '@/lib/avatars'
 import { formatUsd } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
 import { shortAddress } from '@/lib/address'
+import { friendlyError } from '@/lib/net-errors'
 
 /** Handles teza8://join (and legacy orbit://join)?v=2&d=<base64url> deep links and scanned invites. */
 export default function JoinScreen() {
@@ -77,7 +78,7 @@ export default function JoinScreen() {
       await done(s.circle.id)
     } catch (e) {
       const w = describeWalletError(e, 'sign')
-      const msg = e instanceof Error ? e.message : String(e)
+      const msg = friendlyError(e)
       setProblem(
         w.cancelled
           ? { title: 'Join cancelled', message: 'You closed the wallet before signing. Tap Join to try again.' }

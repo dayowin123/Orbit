@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { colors, radius, space } from '@/constants/theme'
 import { useCoinMarkets, useGenesis, usePortfolio } from '@/services/hooks'
+import { useTeza8Portfolio, useTeza8Wallet } from '@/services/teza8-wallet'
 import { ChartRange, portfolioLine, topHoldings } from '@/lib/portfolio-chart'
 import { formatUsd } from '@/lib/pricing'
 import { shortAddress } from '@/lib/address'
@@ -24,10 +25,16 @@ const CHART_H = 64
 export function WalletCard({ address }: { address: string }) {
   const router = useRouter()
   const portfolio = usePortfolio()
+  const teza8 = useTeza8Wallet()
+  const hot = useTeza8Portfolio()
   const genesis = useGenesis()
   const [range, setRange] = useState<ChartRange>('24h')
   const [width, setWidth] = useState(0)
-  const holdings = useMemo(() => portfolio.data?.holdings ?? [], [portfolio.data])
+  // Both wallets together: Phantom plus the Teza8 Wallet on this phone.
+  const holdings = useMemo(
+    () => [...(portfolio.data?.holdings ?? []), ...(hot.data?.holdings ?? [])],
+    [portfolio.data, hot.data],
+  )
   const markets = useCoinMarkets(holdings.filter((h) => h.amount > 0).map((h) => h.coinId ?? ''))
   const byId = useMemo(() => new Map((markets.data ?? []).map((m) => [m.id, m])), [markets.data])
   const sparks = useMemo(() => {
@@ -36,9 +43,13 @@ export function WalletCard({ address }: { address: string }) {
     return out
   }, [markets.data])
   const line = useMemo(() => portfolioLine(holdings, sparks, range), [holdings, sparks, range])
-  const total = portfolio.data?.totalUsd ?? null
-  const changeUsd = range === '24h' ? (portfolio.data?.change24hUsd ?? null) : (line?.changeUsd ?? null)
-  const changePct = range === '24h' ? (portfolio.data?.change24hPct ?? null) : (line?.changePct ?? null)
+  const phantomUsd = portfolio.data?.totalUsd ?? null
+  const teza8Usd = teza8.address ? (hot.data?.totalUsd ?? null) : 0
+  const total = phantomUsd !== null ? phantomUsd + (teza8Usd ?? 0) : null
+  const day = (portfolio.data?.change24hUsd ?? 0) + (hot.data?.change24hUsd ?? 0)
+  const dayPct = total && total - day !== 0 ? (day / (total - day)) * 100 : null
+  const changeUsd = range === '24h' ? (portfolio.data ? day : null) : (line?.changeUsd ?? null)
+  const changePct = range === '24h' ? (portfolio.data ? dayPct : null) : (line?.changePct ?? null)
   const up = (changeUsd ?? 0) >= 0
   const top = topHoldings(holdings, 3)
   const icons = top.map((h) => (h.coinId ? byId.get(h.coinId)?.image : undefined)).filter((x): x is string => !!x)
@@ -52,7 +63,7 @@ export function WalletCard({ address }: { address: string }) {
     >
       <Card style={{ gap: space.xs }}>
         <Row>
-          <Muted>Wallet value</Muted>
+          <Muted>Total value</Muted>
           <Row style={{ gap: space.sm }}>
             {genesis.data?.length ? (
               <Row style={{ gap: 4 }}>
@@ -108,7 +119,40 @@ export function WalletCard({ address }: { address: string }) {
             </Row>
           ) : null}
         </Row>
-        {portfolio.error ? <Muted>Could not load balances. Pull down to retry.</Muted> : null}
+        {teza8.address ? (
+          <View style={styles.split}>
+            <View style={{ flex: 1 }}>
+              <Muted style={{ fontSize: 12 }}>Teza8 Wallet</Muted>
+              <Num style={{ fontSize: 15 }}>{teza8Usd !== null ? formatUsd(teza8Usd) : '…'}</Num>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Muted style={{ fontSize: 12 }}>Phantom</Muted>
+              <Num style={{ fontSize: 15 }}>{phantomUsd !== null ? formatUsd(phantomUsd) : '…'}</Num>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Top up Teza8 Wallet from Phantom"
+              onPress={() => router.push('/topup')}
+              hitSlop={6}
+              style={({ pressed }) => [styles.topup, pressed && { opacity: 0.8 }]}
+            >
+              <Icon name="plus" size={13} color={colors.text} />
+              <Text style={{ fontSize: 12.5, fontWeight: '600' }}>Top up</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {teza8.address && !teza8.backedUp ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/wallet-backup')}
+            style={({ pressed }) => [styles.backup, pressed && { opacity: 0.8 }]}
+          >
+            <Icon name="shield" size={14} color={colors.amber} />
+            <Text style={{ fontSize: 12.5, color: colors.amber, flex: 1 }}>Back up your Teza8 Wallet</Text>
+            <Icon name="chevronRight" size={13} color={colors.amber} />
+          </Pressable>
+        ) : null}
+        {portfolio.error && !portfolio.data ? <Muted>Can’t reach the Solana network right now. Retrying…</Muted> : null}
         <View
           style={{ height: line ? CHART_H : 0, marginTop: line ? 8 : 0 }}
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
@@ -154,6 +198,34 @@ export function WalletCard({ address }: { address: string }) {
 }
 
 const styles = StyleSheet.create({
+  split: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  topup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: colors.cardAlt,
+  },
+  backup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(226,183,20,0.08)',
+  },
   range: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
   rangeOn: { backgroundColor: colors.cardAlt },
   foot: {

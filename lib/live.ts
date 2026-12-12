@@ -274,3 +274,33 @@ export function priceValue(text: string): number | null {
   const n = Number(cleaned)
   return Number.isFinite(n) ? n : null
 }
+
+/** A member's guess drawn as a marker line on the live chart. */
+export interface GuessMarker {
+  value: number
+  label: string
+}
+
+/** Markers within this fraction of the live price widen the chart's range; others are pinned to an edge. */
+export const MARKER_RANGE_PCT = 0.04
+
+/** Guesses close enough to the price to fit on the chart (far ones are pinned to the edge with an arrow). */
+export function markersInRange(markers: GuessMarker[], price: number | null): number[] {
+  if (!(price && price > 0)) return []
+  return markers.map((m) => m.value).filter((v) => v > 0 && Math.abs(v - price) / price <= MARKER_RANGE_PCT)
+}
+
+/** Fraction of time left (1 at `fromS`, 0 at `toS`) for the countdown ring. */
+export function ringProgress(fromS: number, toS: number, nowMs: number): number {
+  const span = toS - fromS
+  if (!(span > 0)) return 0
+  return Math.max(0, Math.min(1, (toS - nowMs / 1000) / span))
+}
+
+/** "↑ Sam $151.20" when a marker sits above the chart, "↓" below, plain when on it. */
+export function markerText(m: GuessMarker, min: number, max: number): string {
+  const p = `${m.label} $${m.value >= 1000 ? m.value.toFixed(0) : m.value.toFixed(2)}`
+  if (m.value > max) return `↑ ${p}`
+  if (m.value < min) return `↓ ${p}`
+  return p
+}

@@ -1,6 +1,6 @@
 import { Circle } from './types'
 import { formatUsd } from '../pricing'
-import { payoutRoundFor, potUsd, recipientForRound, roundDueDate, totalRounds } from './rounds'
+import { amountForRound, payoutRoundFor, potUsd, recipientForRound, roundDueDate, totalRounds } from './rounds'
 
 export interface PlannedReminder {
   id: string
@@ -24,14 +24,14 @@ export function plannedReminders(circle: Circle, me: string, now = new Date(), l
           id: `${circle.id}:${r}:collect`,
           date: dayOf,
           title: 'You collect today',
-          body: `It's your turn in ${circle.name}. The pot is ${formatUsd(potUsd(circle))}.`,
+          body: `It's your turn in ${circle.name}. The pot is ${formatUsd(potUsd(circle, r))}.`,
         })
     } else if (dayBefore > now) {
       out.push({
         id: `${circle.id}:${r}:due`,
         date: dayBefore,
         title: `${circle.name}: payment due tomorrow`,
-        body: `Round ${r}: send your ${formatUsd(circle.amountUsd)} share to ${labelOf(recipientForRound(circle, r))} in any supported token. Open Teza8 to pay.`,
+        body: `Round ${r}: send your ${formatUsd(amountForRound(circle, r))} share to ${labelOf(recipientForRound(circle, r))} in any supported token. Open Teza8 to pay.`,
       })
     }
   }

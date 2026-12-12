@@ -137,6 +137,8 @@ export function ataFor(owner: string, mint: string, program: PublicKey = TKN): s
 
 /** Lamports kept back for fees and rent when paying in native SOL. */
 const SOL_FEE_RESERVE = 10_000n
+/** Rent-exempt minimum of a plain wallet: SOL sent to an empty wallet must be at least this. */
+export const RENT_EXEMPT_LAMPORTS = 890_880n
 
 /**
  * Builds a Circle/voice payment ready for Mobile Wallet Adapter to sign:
@@ -163,8 +165,15 @@ export async function buildTransfer(
   if (raw <= 0n) throw new Error('Amount must be more than zero')
   const ixs: TransactionInstruction[] = []
   if (args.mint === null) {
-    const lamports = BigInt(await conn.getBalance(payer))
+    const [lamports, toLamports] = (
+      await Promise.all([conn.getBalance(payer), conn.getBalance(recipient).catch(() => 1)])
+    ).map(BigInt)
     if (lamports < raw + SOL_FEE_RESERVE) throw new Error('Not enough SOL for this payment and the network fee')
+    const left = lamports - raw - 5_000n
+    if (left > 0n && left < RENT_EXEMPT_LAMPORTS)
+      throw new Error('Leave at least 0.001 SOL in the wallet, or send it all with Max.')
+    if (toLamports === 0n && raw < RENT_EXEMPT_LAMPORTS)
+      throw new Error('This wallet is new. Send at least 0.001 SOL to it the first time.')
     // The recipient wallet is a writable account of this instruction, so the payment
     // shows up in getSignaturesForAddress(recipient) for verification.
     ixs.push(SystemProgram.transfer({ fromPubkey: payer, toPubkey: recipient, lamports: raw }))
@@ -173,8 +182,13 @@ export async function buildTransfer(
     const mint = new PublicKey(args.mint)
     const source = getAssociatedTokenAddressSync(mint, payer, true, program)
     const dest = getAssociatedTokenAddressSync(mint, recipient, true, program)
-    const balance = await conn.getTokenAccountBalance(source).catch(() => null)
+    const [balance, lamports] = await Promise.all([
+      conn.getTokenAccountBalance(source).catch(() => null),
+      conn.getBalance(payer).catch(() => null),
+    ])
     if (!balance || BigInt(balance.value.amount) < raw) throw new Error('Not enough balance for this payment')
+    if (lamports !== null && BigInt(lamports) < SOL_FEE_RESERVE)
+      throw new Error('Not enough SOL for the network fee. Keep a little SOL in this wallet.')
     // The idempotent ATA instruction lists the recipient wallet, so SPL payments are
     // also found with getSignaturesForAddress(recipient).
     ixs.push(
@@ -192,7 +206,7 @@ export async function buildTransfer(
     recentBlockhash: value.blockhash,
     instructions: ixs,
   }).compileToV0Message()
-  return { tx: new VersionedTransaction(message), minContextSlot: context.slot, blockhash: value }
+  return { tx: new VersionedTransaction(message), minContextSlot: context.slot, blockhash: value, instructions: ixs }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { parseMemoFor } from '../memo'
-import { payersForRound, recipientForRound, totalRounds } from '../circle/rounds'
+import { amountForRound, payersForRound, recipientForRound, totalRounds } from '../circle/rounds'
 import { Circle } from '../circle/types'
 import { amountForUsd } from '../quote'
 import { getPayToken, isPayable, PayTokenSymbol } from '../tokens'
@@ -131,7 +131,7 @@ export function parseCirclePayments(
     const recipient = recipientForRound(circle, memo.round)
     if (!payersForRound(circle, memo.round).includes(memo.member)) continue
     if (!isPayable(memo.token, circle.network)) continue
-    if (memo.usd + 0.005 < circle.amountUsd) continue
+    if (memo.usd + 0.005 < amountForRound(circle, memo.round)) continue
     const blockTime = tx.blockTime ?? null
     if (blockTime !== null && (blockTime - memo.ts > MAX_QUOTE_AGE_S || memo.ts - blockTime > MAX_QUOTE_SKEW_S))
       continue

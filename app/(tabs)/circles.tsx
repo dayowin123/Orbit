@@ -12,7 +12,6 @@ import {
   Row,
   Screen,
   ScreenHeader,
-  Stat,
   Text,
 } from '@/components/ui'
 import { Icon } from '@/components/icon'
@@ -23,7 +22,8 @@ import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { Lively, PopIn, Reveal } from '@/components/motion'
 import { avatarForAddress, resolveAvatar } from '@/lib/avatars'
 import { useSettings } from '@/components/settings-provider'
-import { cadenceLabel, circleSummary, shortDay } from '@/lib/circle/summary'
+import { cadenceLabel, circleSummary } from '@/lib/circle/summary'
+import { nowAction } from '@/lib/circle/now'
 import { Circle } from '@/lib/circle/types'
 import { formatUsd } from '@/lib/pricing'
 import { checkPaymentsAuto } from '@/services/background'
@@ -65,12 +65,13 @@ function CircleCard({
 }) {
   const payments = useCirclePayments(circle)
   const s = circleSummary(circle, payments.data, me)
+  const now = nowAction(circle, payments.data, me, (a) => (a === me ? 'you' : nameOf(a)))
   const statusTint =
-    s.stage === 'active'
+    now.kind === 'pay'
       ? colors.accent
-      : s.stage === 'completed'
+      : now.kind === 'collect' || now.kind === 'paid' || now.kind === 'upcoming' || now.kind === 'done'
         ? colors.green
-        : s.stage === 'waiting'
+        : now.kind === 'invite' || now.kind === 'waiting'
           ? colors.amber
           : colors.muted
   return (
@@ -81,17 +82,11 @@ function CircleCard({
             <View style={{ flex: 1, gap: 2 }}>
               <H2 style={{ flexShrink: 1 }}>{circle.name}</H2>
               <Muted>
-                {formatUsd(circle.amountUsd)} · {cadenceLabel(circle.cadence)}
+                {formatUsd(circle.amountUsd)} · {cadenceLabel(circle.cadence)} · {s.status}
               </Muted>
             </View>
-            <Pill label={s.status} tint={statusTint} />
+            <Pill label={now.chip} tint={statusTint} />
             <Icon name="chevronRight" size={16} color={colors.faint} />
-          </Row>
-
-          <Row style={{ gap: space.md }}>
-            <Stat label="Share" value={formatUsd(circle.amountUsd)} />
-            <Stat label="Payout" value={s.payoutUsd > 0 ? formatUsd(s.payoutUsd) : 'Not set'} />
-            <Stat label="Members" value={String(circle.members.length)} />
           </Row>
 
           {s.stage === 'active' ? (
@@ -108,16 +103,8 @@ function CircleCard({
 
           <Row>
             <AvatarStack members={circle.members} avatarOf={avatarOf} />
-            <Muted numberOfLines={1} style={{ flexShrink: 1, textAlign: 'right' }}>
-              {s.stage === 'completed'
-                ? s.myRound
-                  ? `You collected in round ${s.myRound}`
-                  : 'All rounds done'
-                : s.stage === 'waiting'
-                  ? 'Share the invite'
-                  : s.collector === me
-                    ? `You collect ${shortDay(s.payoutDate)}`
-                    : `${nameOf(s.collector)} collects ${shortDay(s.payoutDate)}`}
+            <Muted numberOfLines={2} style={{ flexShrink: 1, textAlign: 'right' }}>
+              {now.title}
             </Muted>
           </Row>
         </Card>

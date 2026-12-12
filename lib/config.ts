@@ -59,6 +59,14 @@ export const KNOWN_MINT_IDS: Record<string, { id: string; symbol: string }> = {
 export const DEFAULT_PROXY_URL =
   process.env.EXPO_PUBLIC_ORBIT_PROXY_URL || 'https://orbit-coingecko-proxy.bromo981.workers.dev'
 
+/**
+ * Mobile Wallet Adapter identity origin: the Teza8 Worker, which serves the app icon and the
+ * Digital Asset Links file that proves this Android app (com.dayowin.teza8) belongs to it.
+ * Fixed on purpose (not the Settings proxy URL), so the wallet always sees the same verified app.
+ */
+export const IDENTITY_URI = 'https://orbit-coingecko-proxy.bromo981.workers.dev'
+export const ANDROID_PACKAGE = 'com.dayowin.teza8'
+
 export const COINGECKO_ATTRIBUTION = {
   text: 'Price data by CoinGecko',
   url: 'https://www.coingecko.com?utm_source=teza8&utm_medium=referral',

@@ -3,7 +3,18 @@ import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { PublicKey } from '@solana/web3.js'
 import { useCallback } from 'react'
 import { useSettings } from '@/components/settings-provider'
-import { buildJoinMemo, buildNewRoundMemo, newRoundId, PredAsset, PredRound, roundTimes, tipFor } from '@/lib/predict'
+import {
+  buildJoinMemo,
+  buildNewRoundMemo,
+  entryOpen,
+  newRoundId,
+  PRED_COINS,
+  PredAsset,
+  PredCoin,
+  PredRound,
+  roundTimes,
+  tipFor,
+} from '@/lib/predict'
 import { useTokenTransfer, TransferResult } from './pay'
 
 export interface PredConfig {
@@ -12,6 +23,8 @@ export interface PredConfig {
   mint: string
   decimals: number
   minStakeUsdc: number
+  /** Servers with SOL stakes list both coins; older ones only USDC. */
+  coins?: Partial<Record<PredCoin, { mint: string | null; decimals: number; minStake: number }>>
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -43,7 +56,14 @@ export function usePredRounds(circleId: string | undefined, enabled: boolean) {
   })
 }
 
-/** Stakes USDC into the escrow with the round memo (new round or join). One wallet signature. */
+/** Coins this server accepts (SOL first when it supports it). */
+export const coinsOf = (cfg: PredConfig | undefined): PredCoin[] => (cfg?.coins?.sol ? ['sol', 'usdc'] : ['usdc'])
+
+/**
+ * Stakes SOL or USDC into the escrow with the round memo (new round or join), via Phantom (one
+ * approval). A join first asks the server whether entries are still open, so a stake is never
+ * sent after the cutoff.
+ */
 export function useStake() {
   const transfer = useTokenTransfer()
   const { connection } = useMobileWallet()
@@ -52,11 +72,28 @@ export function useStake() {
     async (
       cfg: PredConfig,
       req:
-        | { kind: 'new'; circleId: string; asset: PredAsset; durationS: number; guess: number; amountRaw: bigint }
-        | { kind: 'join'; roundId: string; guess: number; amountRaw: bigint },
+        | {
+            kind: 'new'
+            circleId: string
+            asset: PredAsset
+            durationS: number
+            guess: number
+            amountRaw: bigint
+            coin: PredCoin
+          }
+        | { kind: 'join'; roundId: string; guess: number; amountRaw: bigint; coin: PredCoin; lock: number },
+      base?: string,
     ): Promise<TransferResult> => {
       if (!cfg.enabled || !cfg.escrow) throw new Error('Prediction rounds are not set up yet.')
+      const coin = PRED_COINS[req.coin]
       let memo: string
+      if (req.kind === 'join') {
+        if (!entryOpen(req.lock, Math.floor(Date.now() / 1000))) throw new Error('Entries for this round are closed.')
+        if (base) {
+          const res = await fetch(`${base}/pred/round?id=${encodeURIComponent(req.roundId)}`).catch(() => null)
+          if (res && res.status === 409) throw new Error('Entries for this round are closed.')
+        }
+      }
       if (req.kind === 'new') {
         const { lock, end } = roundTimes(Math.floor(Date.now() / 1000), req.durationS)
         memo = buildNewRoundMemo({
@@ -66,6 +103,7 @@ export function useStake() {
           lock,
           end,
           guess: req.guess,
+          coin: req.coin,
         })
       } else {
         memo = buildJoinMemo(req.roundId, req.guess)
@@ -73,8 +111,8 @@ export function useStake() {
       const escrowLamports = BigInt(await connection.getBalance(new PublicKey(cfg.escrow)).catch(() => 0))
       const res = await transfer({
         recipient: cfg.escrow,
-        mint: cfg.mint,
-        decimals: cfg.decimals,
+        mint: coin.mint,
+        decimals: coin.decimals,
         amountRaw: req.amountRaw,
         memo,
         tipLamports: tipFor(escrowLamports),

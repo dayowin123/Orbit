@@ -24,6 +24,7 @@ import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
 import { ensureNotificationPermission } from '@/services/notifications'
+import { friendlyError } from '@/lib/net-errors'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
 const COINGECKO_URL = 'https://www.coingecko.com/en/api'
@@ -67,7 +68,7 @@ function SettingsBody() {
         res.ok ? 'CoinGecko is reachable through this proxy.' : (body.error ?? `HTTP ${res.status}`),
       )
     } catch (e) {
-      Alert.alert('Proxy unreachable', e instanceof Error ? e.message : String(e))
+      Alert.alert('Proxy unreachable', friendlyError(e))
     } finally {
       setTesting(false)
     }

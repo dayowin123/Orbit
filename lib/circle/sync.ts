@@ -5,14 +5,15 @@
  *  - members see each other's names and avatars instead of bare addresses.
  * Payments stay on chain; this only shares who is in the Circle.
  */
-import { Circle, isRetiredTestCircleId } from './types'
+import { CADENCE_DAYS, Circle, isRetiredTestCircleId, TermSegment } from './types'
+import { termsDiffer } from './edit'
 
 export interface MemberProfile {
   name: string
   avatar: number | null
 }
 
-export type ActivityKind = 'create' | 'add' | 'join' | 'remove'
+export type ActivityKind = 'create' | 'add' | 'join' | 'remove' | 'edit'
 
 export interface CircleActivity {
   /** ms since epoch */
@@ -35,6 +36,7 @@ export type SyncEvent =
   | { kind: 'added'; circle: Circle; by: string }
   | { kind: 'joined'; circle: Circle; who: string }
   | { kind: 'removed'; circleId: string; circleName: string }
+  | { kind: 'updated'; circle: Circle; by: string }
 
 /** Message the joining wallet signs. Must match proxy/src/circles.mjs joinMessage. */
 export function joinMessage(id: string, address: string, ts: number): string {
@@ -57,6 +59,21 @@ function isCircle(c: unknown): c is Circle {
   )
 }
 
+/** Keeps a well-formed schedule (host edits for future rounds), else drops it. */
+export function cleanSchedule(raw: unknown): TermSegment[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 20) return undefined
+  const out: TermSegment[] = []
+  for (const s of raw as any[]) {
+    if (!s || !Number.isInteger(s.from) || s.from < 1) return undefined
+    if (typeof s.amountUsd !== 'number' || !(s.amountUsd > 0)) return undefined
+    if (!(s.cadence in CADENCE_DAYS)) return undefined
+    if (typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date)) return undefined
+    if (out.length && s.from <= out[out.length - 1].from) return undefined
+    out.push({ from: s.from, amountUsd: s.amountUsd, cadence: s.cadence, date: s.date })
+  }
+  return out[0].from === 1 ? out : undefined
+}
+
 /** Validates one record from the proxy. Returns null for anything malformed. */
 export function parseSynced(raw: unknown): SyncedCircle | null {
   if (!raw || typeof raw !== 'object') return null
@@ -74,7 +91,7 @@ export function parseSynced(raw: unknown): SyncedCircle | null {
   }
   const activity = Array.isArray(r.activity)
     ? (r.activity as any[])
-        .filter((e) => e && typeof e.who === 'string' && ['create', 'add', 'join', 'remove'].includes(e.kind))
+        .filter((e) => e && typeof e.who === 'string' && ['create', 'add', 'join', 'remove', 'edit'].includes(e.kind))
         .map((e) => ({
           t: Number(e.t) || 0,
           kind: e.kind as ActivityKind,
@@ -82,8 +99,12 @@ export function parseSynced(raw: unknown): SyncedCircle | null {
           by: typeof e.by === 'string' ? e.by : undefined,
         }))
     : []
+  const schedule = cleanSchedule((r.circle as Circle).schedule)
+  const circle: Circle = { ...(r.circle as Circle), network: 'mainnet' }
+  if (schedule) circle.schedule = schedule
+  else delete circle.schedule
   return {
-    circle: { ...(r.circle as Circle), network: 'mainnet' },
+    circle,
     host: typeof r.host === 'string' ? r.host : (r.circle as Circle).members[0],
     version: Number(r.version) || 0,
     updatedAt: Number(r.updatedAt) || 0,
@@ -121,6 +142,9 @@ export function mergeSync(
       if (s.host !== me) events.push({ kind: 'added', circle: c, by: s.host })
     } else {
       for (const m of c.members) if (!before.includes(m) && m !== me) events.push({ kind: 'joined', circle: c, who: m })
+      // The host changed the name, share or schedule: tell everyone else once.
+      const old = byId.get(c.id)
+      if (old && s.host !== me && termsDiffer(old, c)) events.push({ kind: 'updated', circle: c, by: s.host })
     }
     byId.set(c.id, c)
     nextKnown[c.id] = [...c.members]
@@ -149,6 +173,11 @@ export function describeEvent(e: SyncEvent, nameOf: (a: string) => string): { ti
       title: `${nameOf(e.who)} joined ${e.circle.name}`,
       body: `${e.circle.name} now has ${e.circle.members.length} members.`,
     }
+  if (e.kind === 'updated')
+    return {
+      title: `${e.circle.name} was updated by the host`,
+      body: `${nameOf(e.by)} changed the Circle. Open it to see the new terms.`,
+    }
   return { title: `Removed from ${e.circleName}`, body: 'The host removed you from this Circle.' }
 }
 
@@ -157,6 +186,7 @@ export function activityLine(a: CircleActivity, nameOf: (a: string) => string): 
   if (a.kind === 'create') return `${nameOf(a.who)} created the Circle`
   if (a.kind === 'join') return `${nameOf(a.who)} joined with the invite`
   if (a.kind === 'add') return `${a.by ? nameOf(a.by) : 'The host'} added ${nameOf(a.who)}`
+  if (a.kind === 'edit') return `${nameOf(a.who)} updated the Circle`
   return `${a.by ? nameOf(a.by) : 'The host'} removed ${nameOf(a.who)}`
 }
 

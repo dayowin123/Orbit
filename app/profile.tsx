@@ -20,6 +20,7 @@ import Svg, { Circle, Line, Path, Polyline } from 'react-native-svg'
 import { useMobileWallet } from '@wallet-ui/react-native-web3js'
 import { Avatar } from '@/components/avatar'
 import { ConnectCard } from '@/components/connect-card'
+import { ActivitySection, Teza8WalletSection } from '@/components/profile-wallet'
 import { Icon } from '@/components/icon'
 import { LiveSparkline } from '@/components/live-chart'
 import { DrawIn, useEntrance } from '@/components/motion'
@@ -139,6 +140,13 @@ export default function ProfileScreen() {
             />
           </Animated.View>
         )}
+
+        {me ? (
+          <Animated.View style={holdStyle}>
+            <Teza8WalletSection />
+            <ActivitySection />
+          </Animated.View>
+        ) : null}
 
         <Animated.View style={circStyle}>
           <Pressable

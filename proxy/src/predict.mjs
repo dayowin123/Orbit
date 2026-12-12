@@ -10,8 +10,13 @@
  *   orbit:p1 paid id=<id> px=<priceUsd> w=<wallet,...>                                  (escrow paid the winner)
  *   orbit:p1 refund id=<id>                                                             (one player: stake returned)
  *
+ * A round can be staked in SOL instead of USDC: `new` carries `k=sol` (no k means USDC, so every
+ * older memo reads the same). Joins use the round's coin, and payouts go back in that coin.
+ *
  * Rules: stakes count only if they land on chain before `lock` (halfway through the round), are at
- * least MIN_STAKE_RAW USDC, and are the wallet's first entry. Ties split the pot evenly.
+ * least the coin's minimum, and are the wallet's first entry. Ties split the pot evenly. A stake
+ * that lands after the cutoff (or a second stake from the same wallet) is not entered: it is sent
+ * back to its owner when the round settles.
  * The escrow's private key lives only in the Worker secret PRED_ESCROW_SECRET (never in the app).
  * Zero dependencies: Solana transactions are built and signed here with WebCrypto Ed25519.
  */
@@ -21,6 +26,15 @@ export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 export const USDC_DECIMALS = 6
 export const MIN_STAKE_RAW = 100_000n // 0.10 USDC
 export const MAX_STAKE_RAW = 10_000_000_000n // 10,000 USDC
+/**
+ * Stake coins. A round is staked and paid in one coin: SOL (memo k=sol, the app's default) or
+ * USDC (memo without k, which is how every round before SOL stakes was written).
+ */
+export const COINS = {
+  usdc: { decimals: USDC_DECIMALS, min: MIN_STAKE_RAW, max: MAX_STAKE_RAW },
+  sol: { decimals: 9, min: 1_000_000n, max: 100_000_000_000n }, // 0.001 SOL .. 100 SOL
+}
+const SYSTEM_PROGRAM = '11111111111111111111111111111111'
 export const ASSETS = { sol: 'solana', btc: 'bitcoin' }
 export const MAX_ROUND_S = 7 * 86_400
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
@@ -95,7 +109,9 @@ export function parsePredMemo(text) {
     const L = Number(lock)
     const E = Number(end)
     if (!(E - L >= 60) || !(Number(g) > 0)) return null
-    return { kind: 'new', id, circleId: c, asset: a, lock: L, end: E, guess: Number(g) }
+    const coin = kv.k === undefined ? 'usdc' : kv.k
+    if (!COINS[coin]) return null
+    return { kind: 'new', id, circleId: c, asset: a, lock: L, end: E, guess: Number(g), coin }
   }
   if ((kv = kvOf(text, 'join'))) {
     if (!ID_RE.test(kv.id ?? '') || !NUM_RE.test(kv.g ?? '') || !(Number(kv.g) > 0)) return null
@@ -127,11 +143,23 @@ function allIxs(tx) {
 }
 
 /**
- * The USDC stake in a parsed tx: a transferChecked/transfer of USDC into the escrow's USDC account,
- * signed by the player. Returns { player, source, amountRaw } or null.
+ * The stake in a parsed tx. USDC: a transferChecked/transfer of USDC into the escrow's USDC
+ * account, signed by the player. SOL: the first System transfer into the escrow wallet (the
+ * fee tip that follows it is not part of the stake). Returns { player, source, amountRaw } or null;
+ * for SOL, source is the player's wallet (where a payout goes).
  */
-export function stakeOf(tx, escrowAta) {
+export function stakeOf(tx, escrowAta, coin = 'usdc', escrow = null) {
   if (!tx || tx.meta?.err) return null
+  if (coin === 'sol') {
+    for (const ix of allIxs(tx)) {
+      const p = ix?.parsed
+      if (!p || typeof p !== 'object' || ix.program !== 'system' || p.type !== 'transfer') continue
+      const info = p.info ?? {}
+      if (!escrow || info.destination !== escrow) continue
+      return { player: info.source, source: info.source, amountRaw: BigInt(info.lamports ?? 0) }
+    }
+    return null
+  }
   for (const ix of allIxs(tx)) {
     const p = ix?.parsed
     if (!p || typeof p !== 'object' || ix.program !== 'spl-token') continue
@@ -151,7 +179,7 @@ export function stakeOf(tx, escrowAta) {
  * Builds rounds from the escrow's history. `sigs` are getSignaturesForAddress rows (newest first),
  * `txs` maps signature -> parsed transaction (only needed for new/join rows).
  */
-export function buildRounds(sigs, txs, escrowAta) {
+export function buildRounds(sigs, txs, escrowAta, escrow = null) {
   const rounds = new Map()
   const chronological = [...sigs].filter((s) => !s.err).reverse()
   for (const s of chronological) {
@@ -166,7 +194,8 @@ export function buildRounds(sigs, txs, escrowAta) {
         continue
       }
       const tx = txs.get(s.signature)
-      const stake = stakeOf(tx, escrowAta)
+      const coin = m.kind === 'new' ? m.coin : (rounds.get(m.id)?.coin ?? 'usdc')
+      const stake = stakeOf(tx, escrowAta, coin, escrow)
       const at = s.blockTime ?? tx?.blockTime ?? null
       if (!stake || at == null) continue
       if (m.kind === 'new') {
@@ -176,33 +205,52 @@ export function buildRounds(sigs, txs, escrowAta) {
           id: m.id,
           circleId: m.circleId,
           asset: m.asset,
+          coin: m.coin,
           coingeckoId: ASSETS[m.asset],
           createdAt: at,
           lock: m.lock,
           end: m.end,
           entries: [],
+          late: [],
           settled: null,
         })
       }
       const r = rounds.get(m.id)
-      if (!r || at > r.lock) continue
-      if (stake.amountRaw < MIN_STAKE_RAW || stake.amountRaw > MAX_STAKE_RAW) continue
-      if (r.entries.some((e) => e.player === stake.player)) continue
-      r.entries.push({
+      if (!r) continue
+      const limits = COINS[r.coin]
+      if (stake.amountRaw < limits.min || stake.amountRaw > limits.max) continue
+      const record = {
         player: stake.player,
         source: stake.source,
         guess: m.guess,
         amountRaw: stake.amountRaw,
         signature: s.signature,
         at,
-      })
+      }
+      // After the cutoff, or a second stake from the same wallet: not entered, refunded at settlement.
+      if (at > r.lock || r.entries.some((e) => e.player === stake.player)) {
+        if (!r.settled) r.late.push(record)
+        continue
+      }
+      r.entries.push(record)
     }
   }
   return [...rounds.values()]
 }
 
-/** Closest guess wins; ties split evenly (remainder to the earliest winner). Pure. */
+/**
+ * Closest guess wins; ties split evenly (remainder to the earliest winner). Stakes that missed the
+ * cutoff come back to their owners in `refunds`. Pure.
+ */
 export function decide(round, priceUsd) {
+  const d = decideEntries(round, priceUsd)
+  return {
+    ...d,
+    refunds: (round.late ?? []).map((e) => ({ player: e.player, source: e.source, amountRaw: e.amountRaw })),
+  }
+}
+
+function decideEntries(round, priceUsd) {
   const pot = round.entries.reduce((a, e) => a + e.amountRaw, 0n)
   if (round.entries.length === 1) {
     const e = round.entries[0]
@@ -220,26 +268,39 @@ export function decide(round, priceUsd) {
 }
 
 export function publicRound(r, now) {
+  const coin = r.coin ?? 'usdc'
+  const scale = 10 ** COINS[coin].decimals
   const pot = r.entries.reduce((a, e) => a + e.amountRaw, 0n)
   const status = r.settled ? 'settled' : now < r.lock ? 'open' : now < r.end ? 'locked' : 'settling'
   return {
     id: r.id,
     circleId: r.circleId,
     asset: r.asset,
+    coin,
     coingeckoId: r.coingeckoId,
     createdAt: r.createdAt,
     lock: r.lock,
     end: r.end,
     status,
-    potUsdc: Number(pot) / 10 ** USDC_DECIMALS,
+    pot: Number(pot) / scale,
+    // Kept for app builds before SOL stakes (they read USDC fields).
+    potUsdc: coin === 'usdc' ? Number(pot) / scale : 0,
     entries: r.entries.map((e) => ({
       player: e.player,
       guess: e.guess,
-      stakeUsdc: Number(e.amountRaw) / 10 ** USDC_DECIMALS,
+      stake: Number(e.amountRaw) / scale,
+      stakeUsdc: coin === 'usdc' ? Number(e.amountRaw) / scale : 0,
       signature: e.signature,
     })),
+    late: (r.late ?? []).length,
     settled: r.settled,
   }
+}
+
+/** Can a stake still enter this round? Entries close at `lock`, with a few seconds of margin. */
+export const ENTRY_MARGIN_S = 5
+export function entryOpen(r, nowS) {
+  return !!r && !r.settled && nowS < r.lock - ENTRY_MARGIN_S
 }
 
 // ---------- keys, ATA, transaction building ----------
@@ -357,7 +418,8 @@ function u64le(n) {
  * Legacy transaction from the escrow (fee payer + only signer): one USDC transferChecked per payout
  * (escrow ATA -> the token account the player staked from), then a memo. Returns the message bytes.
  */
-export function buildPayoutMessage({ escrow, escrowAta, payouts, memo, blockhash }) {
+export function buildPayoutMessage({ escrow, escrowAta, payouts, memo, blockhash, coin = 'usdc' }) {
+  if (coin === 'sol') return buildSolPayoutMessage({ escrow, payouts, memo, blockhash })
   const writable = [escrowAta, ...new Set(payouts.map((p) => p.source))].filter((a) => a !== escrow)
   const readonly = [USDC_MINT, TOKEN_PROGRAM, MEMO_PROGRAM]
   const keys = [escrow, ...writable, ...readonly]
@@ -377,6 +439,29 @@ export function buildPayoutMessage({ escrow, escrowAta, payouts, memo, blockhash
   }
   return Uint8Array.from(bytes)
 }
+/** SOL payouts: one System transfer per payout (escrow -> the player's wallet), then a memo. */
+export function buildSolPayoutMessage({ escrow, payouts, memo, blockhash }) {
+  const writable = [...new Set(payouts.map((p) => p.source))].filter((a) => a !== escrow)
+  const readonly = [SYSTEM_PROGRAM, MEMO_PROGRAM]
+  const keys = [escrow, ...writable, ...readonly]
+  const idx = (k) => keys.indexOf(k)
+  const u32le = (n) => [n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >> 24) & 0xff]
+  const ixs = payouts.map((p) => ({
+    program: idx(SYSTEM_PROGRAM),
+    accounts: [idx(escrow), idx(p.source)],
+    data: Uint8Array.from([...u32le(2), ...u64le(p.amountRaw)]),
+  }))
+  ixs.push({ program: idx(MEMO_PROGRAM), accounts: [idx(escrow)], data: new TextEncoder().encode(memo) })
+  const bytes = [1, 0, readonly.length, ...compactU16(keys.length)]
+  for (const k of keys) bytes.push(...padKey(b58decode(k)))
+  bytes.push(...padKey(b58decode(blockhash)))
+  bytes.push(...compactU16(ixs.length))
+  for (const ix of ixs) {
+    bytes.push(ix.program, ...compactU16(ix.accounts.length), ...ix.accounts, ...compactU16(ix.data.length), ...ix.data)
+  }
+  return Uint8Array.from(bytes)
+}
+
 function padKey(b) {
   if (b.length === 32) return b
   const out = new Uint8Array(32)
@@ -437,7 +522,7 @@ export async function loadRounds(env, deps = {}) {
     }
     if (tx) txs.set(s.signature, tx)
   }
-  return { escrow, escrowAta, rounds: buildRounds(sigs, txs, escrowAta) }
+  return { escrow, escrowAta, rounds: buildRounds(sigs, txs, escrowAta, escrow) }
 }
 
 /** CoinGecko USD price at the round's end: live price if we are within 3 min, else the nearest chart point. */
@@ -489,9 +574,10 @@ export async function settleDue(env, deps = {}) {
       const msg = buildPayoutMessage({
         escrow: s.address,
         escrowAta,
-        payouts: d.payouts,
+        payouts: [...d.payouts, ...d.refunds],
         memo,
         blockhash: value.blockhash,
+        coin: r.coin ?? 'usdc',
       })
       const sig = await s.sign(msg)
       const wire = serializeTx(sig, msg)
@@ -518,7 +604,29 @@ export async function handlePred(url, env, deps, json) {
       mint: USDC_MINT,
       decimals: USDC_DECIMALS,
       minStakeUsdc: Number(MIN_STAKE_RAW) / 10 ** USDC_DECIMALS,
+      coins: {
+        sol: { mint: null, decimals: 9, minStake: Number(COINS.sol.min) / 1e9 },
+        usdc: { mint: USDC_MINT, decimals: USDC_DECIMALS, minStake: Number(COINS.usdc.min) / 1e6 },
+      },
+      defaultCoin: 'sol',
+      entryMarginS: ENTRY_MARGIN_S,
       assets: ASSETS,
+    })
+  }
+  if (url.pathname === '/pred/round') {
+    // Asked right before a stake: entries close at the cutoff, and a late stake is not entered.
+    if (!s) return json(503, { error: 'Prediction rounds are not set up on this server' })
+    const id = url.searchParams.get('id') ?? ''
+    if (!ID_RE.test(id)) return json(400, { error: 'Missing round id' })
+    const { rounds } = await loadRounds(env, { ...deps, escrow: s.address })
+    const r = rounds.find((x) => x.id === id)
+    if (!r) return json(404, { error: 'Round not found' })
+    const now = Math.floor((deps.now ?? Date.now)() / 1000)
+    const open = entryOpen(r, now)
+    return json(open ? 200 : 409, {
+      open,
+      round: publicRound(r, now),
+      ...(open ? {} : { error: 'Entries for this round are closed' }),
     })
   }
   if (url.pathname === '/pred/rounds') {

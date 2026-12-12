@@ -1,4 +1,4 @@
-import { CADENCE_DAYS, Circle } from './types'
+import { CADENCE_DAYS, Circle, TermSegment } from './types'
 import { formatUsd } from '../pricing'
 
 const DAY_MS = 86_400_000
@@ -15,10 +15,42 @@ export function totalRounds(circle: Pick<Circle, 'members'>): number {
   return circle.members.length
 }
 
+type Terms = Pick<Circle, 'startDate' | 'cadence' | 'amountUsd'> & { schedule?: TermSegment[] }
+
+/** The Circle's terms over time, oldest first (one segment for a Circle that was never edited). */
+export function segmentsOf(circle: Partial<Terms> & Pick<Circle, 'startDate' | 'cadence'>): TermSegment[] {
+  const s = circle.schedule
+  if (Array.isArray(s) && s.length && s[0].from === 1) return [...s].sort((a, b) => a.from - b.from)
+  return [{ from: 1, amountUsd: circle.amountUsd ?? 0, cadence: circle.cadence, date: circle.startDate }]
+}
+
+/** The terms that apply to `round`. */
+export function segmentFor(circle: Partial<Terms> & Pick<Circle, 'startDate' | 'cadence'>, round: number): TermSegment {
+  const segs = segmentsOf(circle)
+  let cur = segs[0]
+  for (const s of segs) if (s.from <= round) cur = s
+  return cur
+}
+
+/** Dollar share each member pays in `round` (the host can change it for future rounds). */
+export function amountForRound(circle: Terms, round: number): number {
+  return segmentFor(circle, round).amountUsd
+}
+
 /** UTC midnight timestamp when round `round` (1-based) is due. */
-export function roundDueDate(circle: Pick<Circle, 'startDate' | 'cadence'>, round: number): Date {
+export function roundDueDate(
+  circle: Pick<Circle, 'startDate' | 'cadence'> & { schedule?: TermSegment[] },
+  round: number,
+): Date {
   if (!Number.isInteger(round) || round < 1) throw new Error('Round must be a positive integer')
-  return new Date(parseStartDate(circle.startDate) + (round - 1) * CADENCE_DAYS[circle.cadence] * DAY_MS)
+  const seg = segmentFor(circle, round)
+  return new Date(parseStartDate(seg.date) + (round - seg.from) * CADENCE_DAYS[seg.cadence] * DAY_MS)
+}
+
+/** When round `round` ends (the next round's due date, or one period after the last round). */
+function roundEnd(circle: Pick<Circle, 'startDate' | 'cadence'> & { schedule?: TermSegment[] }, round: number): number {
+  const seg = segmentFor(circle, round)
+  return roundDueDate(circle, round).getTime() + CADENCE_DAYS[seg.cadence] * DAY_MS
 }
 
 export function recipientForRound(circle: Pick<Circle, 'members'>, round: number): string {
@@ -27,9 +59,16 @@ export function recipientForRound(circle: Pick<Circle, 'members'>, round: number
   return r
 }
 
-/** Dollar value each round's collector receives: everyone except the collector pays one share. */
-export function potUsd(circle: Pick<Circle, 'amountUsd' | 'members'>): number {
-  return round6(circle.amountUsd * Math.max(0, circle.members.length - 1))
+/**
+ * Dollar value each round's collector receives: everyone except the collector pays one share.
+ * With `round`, the share of that round (after a host edit, rounds can differ).
+ */
+export function potUsd(
+  circle: Pick<Circle, 'amountUsd' | 'members'> & Partial<Pick<Circle, 'startDate' | 'cadence' | 'schedule'>>,
+  round?: number,
+): number {
+  const share = round && circle.startDate && circle.cadence ? amountForRound(circle as Terms, round) : circle.amountUsd
+  return round6(share * Math.max(0, circle.members.length - 1))
 }
 
 export type CircleStage = 'not_started' | 'active' | 'completed'
@@ -53,22 +92,17 @@ export interface RoundInfo {
 export function currentRound(circle: Circle, now: Date = new Date()): RoundInfo {
   const n = totalRounds(circle)
   if (n < 1) throw new Error('A Circle needs at least 1 member')
-  const start = parseStartDate(circle.startDate)
-  const period = CADENCE_DAYS[circle.cadence] * DAY_MS
-  const elapsed = now.getTime() - start
+  const t = now.getTime()
   let stage: CircleStage
-  let round: number
-  if (elapsed < 0) {
+  let round = 1
+  if (t < roundDueDate(circle, 1).getTime()) {
     stage = 'not_started'
-    round = 1
+  } else if (t >= roundEnd(circle, n)) {
+    stage = 'completed'
+    round = n
   } else {
-    round = Math.floor(elapsed / period) + 1
-    if (round > n) {
-      stage = 'completed'
-      round = n
-    } else {
-      stage = 'active'
-    }
+    stage = 'active'
+    for (let r = 1; r <= n; r++) if (roundDueDate(circle, r).getTime() <= t) round = r
   }
   const nextRound = stage === 'active' && round < n ? round + 1 : null
   return {
@@ -147,7 +181,7 @@ export function nextCircleEvent(circles: Circle[], member: string, now: Date = n
         round: r,
         kind: collect ? 'collect' : 'pay',
         date,
-        amountUsd: collect ? potUsd(c) : c.amountUsd,
+        amountUsd: collect ? potUsd(c, r) : amountForRound(c, r),
       }
       if (!best || date < best.date) best = ev
       break
@@ -166,7 +200,7 @@ export function nextPayout(circles: Circle[], member: string, now: Date = new Da
     const date = roundDueDate(c, r)
     if (date.getTime() < today) continue
     if (!best || date < best.date)
-      best = { circleId: c.id, circleName: c.name, round: r, kind: 'collect', date, amountUsd: potUsd(c) }
+      best = { circleId: c.id, circleName: c.name, round: r, kind: 'collect', date, amountUsd: potUsd(c, r) }
   }
   return best
 }

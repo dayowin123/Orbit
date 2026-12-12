@@ -4,11 +4,28 @@ import { Body, Button, Card, Chip, Divider, ErrorText, Field, H2, Muted, Row, Se
 import { colors, space } from '@/constants/theme'
 import { useLivePrice } from '@/services/hooks'
 import { LiveRoundCard } from '@/components/live-round-card'
-import { usePredConfig, usePredRounds, useStake } from '@/services/predict'
+import { coinsOf, usePredConfig, usePredRounds, useStake } from '@/services/predict'
 import { shortAddress } from '@/lib/address'
 import { explorerTxUrl } from '@/lib/config'
 import { formatUsd } from '@/lib/pricing'
-import { PRED_ASSETS, PRED_DURATIONS, PredAsset, PredDurationId, PredRound, stakeToRaw, timeLeft } from '@/lib/predict'
+import {
+  DEFAULT_PRED_COIN,
+  entryOpen,
+  entryStake,
+  formatStake,
+  PRED_ASSETS,
+  PRED_COINS,
+  PRED_DURATIONS,
+  PredAsset,
+  PredCoin,
+  PredDurationId,
+  PredRound,
+  roundCoin,
+  roundPot,
+  stakeToRaw,
+  timeLeft,
+} from '@/lib/predict'
+import { useSettings } from '@/components/settings-provider'
 
 function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
@@ -25,28 +42,32 @@ function parseGuess(text: string): number {
   return v
 }
 
-/** Stake form: guess + USDC amount. Used for a new round and for joining one. */
+/** Stake form: guess + stake in the round's coin (SOL by default). Used for a new round and for joining one. */
 function StakeForm({
   coingeckoId,
   label,
+  coin,
   submitLabel,
   onSubmit,
+  closed,
 }: {
   coingeckoId: string
   label: string
+  coin: PredCoin
   submitLabel: string
   onSubmit: (guess: number, amountRaw: bigint) => Promise<void>
+  closed?: boolean
 }) {
   const live = useLivePrice(coingeckoId)
   const [guess, setGuess] = useState('')
-  const [stake, setStake] = useState('5')
+  const [stake, setStake] = useState(coin === 'sol' ? '0.05' : '5')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const submit = async () => {
     setError(null)
     setBusy(true)
     try {
-      await onSubmit(parseGuess(guess), stakeToRaw(stake))
+      await onSubmit(parseGuess(guess), stakeToRaw(stake, coin))
       setGuess('')
     } catch (e) {
       setError(e)
@@ -67,14 +88,15 @@ function StakeForm({
         placeholder={live.data?.price != null ? String(Math.round(live.data.price * 100) / 100) : '0.00'}
       />
       <Field
-        label="Your stake (USDC)"
+        label={`Your stake (${PRED_COINS[coin].label})`}
         value={stake}
         onChangeText={setStake}
         keyboardType="decimal-pad"
-        placeholder="5"
+        placeholder={coin === 'sol' ? '0.05' : '5'}
       />
+      <Muted>Paid with Phantom. The winner is paid in {PRED_COINS[coin].label}.</Muted>
       {error ? <ErrorText error={error} /> : null}
-      <Button title={submitLabel} onPress={submit} loading={busy} />
+      <Button title={closed ? 'Entries closed' : submitLabel} onPress={submit} loading={busy} disabled={closed} />
     </View>
   )
 }
@@ -100,26 +122,30 @@ function RoundCard({
     price == null ? 0 : Math.abs(a.guess - price) - Math.abs(b.guess - price),
   )
   const joined = !!me && round.entries.some((e) => e.player === me)
+  const coin = roundCoin(round)
+  const canEnter = round.status === 'open' && entryOpen(round.lock, now)
   const statusText =
-    round.status === 'open'
-      ? `Guesses close in ${timeLeft(round.lock, now)} · ends in ${timeLeft(round.end, now)}`
-      : round.status === 'locked'
-        ? `Guesses closed · ends in ${timeLeft(round.end, now)}`
-        : round.status === 'settling'
-          ? 'Ended · paying the winner…'
-          : round.settled?.kind === 'refund'
-            ? 'Only one player · stake returned'
-            : `Settled at ${price != null ? formatUsd(price) : '—'}`
+    round.status === 'open' && canEnter
+      ? `Entries close in ${timeLeft(round.lock, now)} · ends in ${timeLeft(round.end, now)}`
+      : round.status === 'open'
+        ? `Entries closed · ends in ${timeLeft(round.end, now)}`
+        : round.status === 'locked'
+          ? `Guesses closed · ends in ${timeLeft(round.end, now)}`
+          : round.status === 'settling'
+            ? 'Ended · paying the winner…'
+            : round.settled?.kind === 'refund'
+              ? 'Only one player · stake returned'
+              : `Settled at ${price != null ? formatUsd(price) : '—'}`
   return (
     <Card>
       <Row>
         <H2>
-          {asset.label} · prize {round.potUsdc.toFixed(2)} USDC
+          {asset.label} · prize {formatStake(roundPot(round), coin)}
         </H2>
         <Muted>{round.entries.length} in</Muted>
       </Row>
       <Muted>{statusText}</Muted>
-      <LiveRoundCard round={round} fallbackPrice={live.data?.price ?? null} />
+      <LiveRoundCard round={round} fallbackPrice={live.data?.price ?? null} nameOf={name} />
       {price != null && round.status !== 'settled' ? <Muted>Closest guess leads</Muted> : null}
       {ranked.map((e, i) => {
         const won = round.settled?.winners.includes(e.player)
@@ -128,11 +154,11 @@ function RoundCard({
             {i ? <Divider /> : null}
             <Row style={{ paddingVertical: 6 }}>
               <Body style={{ flex: 1, fontWeight: won || (i === 0 && price != null) ? '600' : '400' }}>
-                {won ? '🏆 ' : ''}
                 {name(e.player)}
+                {won ? ' · winner' : ''}
               </Body>
               <Body>{formatUsd(e.guess)}</Body>
-              <Muted style={{ width: 80, textAlign: 'right' }}>{e.stakeUsdc.toFixed(2)} USDC</Muted>
+              <Muted style={{ width: 92, textAlign: 'right' }}>{formatStake(entryStake(e), coin)}</Muted>
             </Row>
           </View>
         )
@@ -145,11 +171,13 @@ function RoundCard({
           View payout on explorer
         </Muted>
       ) : null}
-      {round.status === 'open' && !joined ? (
+      {canEnter && !joined ? (
         joining ? (
           <StakeForm
             coingeckoId={round.coingeckoId}
             label={asset.label}
+            coin={coin}
+            closed={!canEnter}
             submitLabel="Stake and join"
             onSubmit={async (g, raw) => {
               await onJoin(round, g, raw)
@@ -185,6 +213,11 @@ export function PredictionRounds({
   const [creating, setCreating] = useState(false)
   const [asset, setAsset] = useState<PredAsset>('btc')
   const [duration, setDuration] = useState<PredDurationId>('1h')
+  const coins = coinsOf(cfg.data)
+  const [coinPick, setCoin] = useState<PredCoin>(DEFAULT_PRED_COIN)
+  const coin = coins.includes(coinPick) ? coinPick : coins[0]
+  const { settings } = useSettings()
+  const base = settings.proxyUrl.replace(/\/+$/, '')
 
   const done = (sig: string) =>
     Alert.alert('Stake sent', 'You are in. Closest guess wins the prize when the timer ends.', [
@@ -199,8 +232,8 @@ export function PredictionRounds({
         {enabled && !creating ? <Muted onPress={() => setCreating(true)}>New round</Muted> : null}
       </Row>
       <Muted>
-        Stake USDC on where SOL or BTC will be. Closest guess takes the whole pot, paid automatically at the CoinGecko
-        price.
+        Stake SOL or USDC on where SOL or BTC will be. Closest guess takes the whole pot, paid in the same coin at the
+        CoinGecko price.
       </Muted>
       {cfg.isLoading ? <Muted>Loading…</Muted> : null}
       {cfg.data && !enabled ? <Muted>Prediction rounds are not switched on for this server yet.</Muted> : null}
@@ -216,6 +249,13 @@ export function PredictionRounds({
             value={asset}
             onChange={setAsset}
           />
+          {coins.length > 1 ? (
+            <Segmented
+              options={coins.map((c) => ({ value: c, label: `Stake in ${PRED_COINS[c].label}` }))}
+              value={coin}
+              onChange={setCoin}
+            />
+          ) : null}
           <Row style={{ justifyContent: 'flex-start', gap: space.xs, flexWrap: 'wrap' }}>
             {PRED_DURATIONS.map((d) => (
               <Chip key={d.id} label={d.label} active={duration === d.id} onPress={() => setDuration(d.id)} />
@@ -223,12 +263,22 @@ export function PredictionRounds({
           </Row>
           <Muted>Guesses close halfway through, so nobody can wait for the answer.</Muted>
           <StakeForm
+            key={coin}
             coingeckoId={PRED_ASSETS[asset].coingeckoId}
             label={PRED_ASSETS[asset].label}
+            coin={coin}
             submitLabel="Stake and start round"
             onSubmit={async (guess, amountRaw) => {
               const d = PRED_DURATIONS.find((x) => x.id === duration)!
-              const r = await stake(cfg.data!, { kind: 'new', circleId, asset, durationS: d.seconds, guess, amountRaw })
+              const r = await stake(cfg.data!, {
+                kind: 'new',
+                circleId,
+                asset,
+                durationS: d.seconds,
+                guess,
+                amountRaw,
+                coin,
+              })
               setCreating(false)
               done(r.signature)
             }}
@@ -245,7 +295,11 @@ export function PredictionRounds({
           name={(a) => name(a) || shortAddress(a)}
           now={now}
           onJoin={async (round, guess, amountRaw) => {
-            const res = await stake(cfg.data!, { kind: 'join', roundId: round.id, guess, amountRaw })
+            const res = await stake(
+              cfg.data!,
+              { kind: 'join', roundId: round.id, guess, amountRaw, coin: roundCoin(round), lock: round.lock },
+              base,
+            )
             done(res.signature)
           }}
         />

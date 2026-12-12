@@ -13,7 +13,19 @@ import Animated, {
 } from 'react-native-reanimated'
 import Svg, { Circle, Defs, LinearGradient, Line, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg'
 import { colors, fonts } from '@/constants/theme'
-import { areaPath, isBullish, LIVE_GLIDE_MS, liveLine, liveRange, tailLine, Tick, yFor } from '@/lib/live'
+import {
+  areaPath,
+  GuessMarker,
+  isBullish,
+  LIVE_GLIDE_MS,
+  liveLine,
+  liveRange,
+  markersInRange,
+  markerText,
+  tailLine,
+  Tick,
+  yFor,
+} from '@/lib/live'
 import { downsample } from '@/lib/sparkline'
 
 const APath = Animated.createAnimatedComponent(Path)
@@ -269,7 +281,10 @@ export function LiveRoundChart({
   height = 150,
   windowMs = 90_000,
   active,
+  markers = [],
 }: {
+  /** Members' guesses as labelled lines (Aviator-like feel, no multipliers). */
+  markers?: GuessMarker[]
   ticks: Tick[]
   /** Price to show while no live tick has arrived (or the feed is down). */
   fallback: number | null
@@ -285,7 +300,11 @@ export function LiveRoundChart({
   const latest = ticks.length ? ticks[ticks.length - 1].v : fallback
   const head = latest ?? target ?? 0
   const past = useMemo(() => ticks.slice(0, -1), [ticks])
-  const range = useMemo(() => liveRange([...past.map((p) => p.v), head], target), [past, head, target])
+  const inRange = useMemo(() => markersInRange(markers, head), [markers, head])
+  const range = useMemo(
+    () => liveRange([...past.map((p) => p.v), head, ...inRange], target),
+    [past, head, target, inRange],
+  )
   const up = isBullish(head, target, null, past[0]?.v)
 
   const headV = useGlide(head, reduced)
@@ -358,7 +377,70 @@ export function LiveRoundChart({
           </AText>
         </>
       ) : null}
+      {markers.map((m, i) => (
+        <GuessLine
+          key={`${m.label}-${i}`}
+          marker={m}
+          minV={minV}
+          maxV={maxV}
+          width={w}
+          height={height}
+          pad={pad}
+          min={range.min}
+          max={range.max}
+          index={i}
+        />
+      ))}
       <DirectionalLayers geom={geom} dir={dir} pulse={pulse} id={id} bottom={height} strokeWidth={2.2} dot={3.6} />
     </Svg>
+  )
+}
+
+const MARKER_COLORS = ['#8B7CFF', '#4F7CFF', '#E2B714', '#5CC8E6', '#C77DFF', '#F29E4C']
+
+/** One member's guess: a thin dashed line across the chart with their name; pinned to the edge when off-chart. */
+function GuessLine({
+  marker,
+  minV,
+  maxV,
+  width,
+  height,
+  pad,
+  min,
+  max,
+  index,
+}: {
+  marker: GuessMarker
+  minV: SharedValue<number>
+  maxV: SharedValue<number>
+  width: number
+  height: number
+  pad: number
+  min: number
+  max: number
+  index: number
+}) {
+  const color = MARKER_COLORS[index % MARKER_COLORS.length]
+  const y = useDerivedValue(() => {
+    const v = Math.min(Math.max(marker.value, minV.value), maxV.value)
+    return yFor(v, minV.value, maxV.value, height, pad)
+  })
+  const line = useAnimatedProps(() => ({ y1: y.value, y2: y.value }))
+  const text = useAnimatedProps(() => ({ y: y.value < 16 ? y.value + 12 : y.value - 4 }))
+  return (
+    <>
+      <ALine
+        animatedProps={line}
+        x1={0}
+        x2={width}
+        stroke={color}
+        strokeWidth={1}
+        strokeDasharray="2 5"
+        opacity={0.9}
+      />
+      <AText animatedProps={text} x={width - 4} textAnchor="end" fill={color} fontSize={10.5} fontFamily={fonts.medium}>
+        {markerText(marker, min, max)}
+      </AText>
+    </>
   )
 }

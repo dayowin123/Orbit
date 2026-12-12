@@ -22,6 +22,8 @@ import { checkAlerts } from '@/services/alerts'
 import { checkMoneyReceived } from '@/services/money-watch'
 import { markAppOpened, maybeAskNudgePermission } from '@/services/nudges'
 import { refreshWidget } from '@/widget/update'
+import { ensureTeza8Wallet, loadTeza8Wallet, markBackupShown } from '@/services/teza8-wallet'
+import { useQueryClient } from '@tanstack/react-query'
 import { useSettings } from '@/components/settings-provider'
 import { AnimatedTeza8Logo, LOGO_INTRO_MS } from '@/components/teza8-logo-animated'
 import { Teza8Wordmark } from '@/components/teza8-logo'
@@ -73,6 +75,10 @@ export default function RootLayout() {
         <Stack.Screen name="profile" options={{ title: 'Profile', headerShown: false }} />
         <Stack.Screen name="send" options={SHEET_ROUTE} />
         <Stack.Screen name="receive" options={SHEET_ROUTE} />
+        <Stack.Screen name="topup" options={SHEET_ROUTE} />
+        <Stack.Screen name="activity" options={{ title: 'Activity' }} />
+        <Stack.Screen name="wallet-backup" options={{ title: 'Back up Teza8 Wallet' }} />
+        <Stack.Screen name="circle/edit" options={{ title: 'Edit Circle' }} />
       </Stack>
       <IntroSplash />
       <StatusBar style="light" />
@@ -124,6 +130,29 @@ function Boot() {
   const { circles } = useCircles()
   const { labels } = useLabels()
   const { settings } = useSettings()
+  const qc = useQueryClient()
+
+  // Teza8 Wallet: created on the first run after Phantom connects; the backup screen opens once.
+  useEffect(() => {
+    if (!address) return
+    let alive = true
+    const t = setTimeout(() => {
+      ensureTeza8Wallet()
+        .then(() => loadTeza8Wallet())
+        .then(async (w) => {
+          qc.invalidateQueries({ queryKey: ['teza8-wallet'] })
+          if (alive && !w.backedUp && !w.backupShown) {
+            await markBackupShown()
+            router.push('/wallet-backup?first=1')
+          }
+        })
+        .catch(() => {})
+    }, 1200)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [address, qc, router])
 
   const handled = useRef<string | null>(null)
   useEffect(() => {
