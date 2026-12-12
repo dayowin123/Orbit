@@ -1,0 +1,43 @@
+# Builds the Teza8 preview APK on GitHub's free Linux machines instead of Expo's build servers.
+# Uses the same Expo signing key (downloaded from EAS), so the APK matches the fingerprint the
+# Worker publishes for Phantom. Needs one repo secret: EXPO_TOKEN (an Expo access token).
+# Run it from the Actions tab > Build APK > Run workflow. The APK is attached to the run.
+name: Build APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      - name: Build preview APK on this machine
+        run: eas build --platform android --profile preview --local --non-interactive --output teza8-preview.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teza8-preview-apk
+          path: teza8-preview.apk
+          retention-days: 14
