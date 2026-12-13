@@ -24,7 +24,7 @@ import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
 import { friendlyError } from '@/lib/net-errors'
 
-const REPO_URL = 'https://github.com/dayowin123/Orbit'
+const REPO_URL = 'https://github.com/dayowin123/Teza8'
 const COINGECKO_URL = 'https://www.coingecko.com/en/api'
 
 export default function SettingsScreen() {

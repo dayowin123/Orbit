@@ -3,7 +3,7 @@
 // offers the APK when Orbit is not installed.
 
 const APP_PACKAGE = 'com.dayowin.teza8'
-export const DOWNLOAD_URL = 'https://github.com/dayowin123/Orbit/releases/latest'
+export const DOWNLOAD_URL = 'https://github.com/dayowin123/Teza8/releases/latest'
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -62,7 +62,7 @@ export function handleJoin(url) {
 <title>${esc(title)}</title>
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="A savings Circle on Solana. Tap to open it in Orbit.">
-<meta property="og:image" content="https://github.com/dayowin123/Orbit/raw/main/assets/images/icon.png">
+<meta property="og:image" content="https://github.com/dayowin123/Teza8/raw/main/assets/images/icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0B0C0E;color:#F4F5F7;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:24px}
@@ -72,7 +72,7 @@ a.btn{display:block;padding:14px;border-radius:12px;font-weight:600;text-decorat
 .primary{background:#7C5CFF;color:#fff}.secondary{background:#1E2126;color:#F4F5F7;border:1px solid #2A2E35}
 small{display:block;margin-top:18px;color:#6B717C;font-size:12px}
 </style></head><body><div class="card">
-<img src="https://github.com/dayowin123/Orbit/raw/main/assets/images/icon.png" alt="Orbit">
+<img src="https://github.com/dayowin123/Teza8/raw/main/assets/images/icon.png" alt="Teza8">
 <h1>${esc(title)}</h1><p>${esc(detail || 'You were invited to a savings Circle.')}</p>
 <a class="btn primary" id="open" href="${esc(intent)}">Open in Orbit</a>
 <a class="btn secondary" href="${esc(DOWNLOAD_URL)}">Get Orbit for Android</a>

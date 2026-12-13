@@ -9,7 +9,7 @@ Teza8 is a native Android app for the Solana Seeker. Friends and family form **C
 
 Built for the **CoinGecko x Superteam "Long Tail" hackathon, Seeker Mobile Apps track**.
 
-> **APK download:** _GitHub release link goes here once built_ → `https://github.com/dayowin123/Orbit/releases/latest`
+> **APK download:** _GitHub release link goes here once built_ → `https://github.com/dayowin123/Teza8/releases/latest`
 > **Demo video:** _link goes here_
 
 ---

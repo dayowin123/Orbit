@@ -2,8 +2,8 @@
 
 **Track:** CoinGecko x Superteam "Long Tail" – Seeker Mobile Apps
 **Deadline:** 15 Dec 2026, 23:59 UTC
-**Repo:** https://github.com/dayowin123/Orbit _(push before submitting)_
-**APK:** https://github.com/dayowin123/Orbit/releases/latest _(attach the EAS APK to a release)_
+**Repo:** https://github.com/dayowin123/Teza8 _(push before submitting)_
+**APK:** https://github.com/dayowin123/Teza8/releases/latest _(attach the EAS APK to a release)_
 **Demo video (≤3 min):** _YouTube / Loom link_
 
 ---
@@ -63,7 +63,7 @@ Record the phone screen (Seeker or Android with Phantom / Fake Wallet, **mainnet
 
 - [ ] Deploy the proxy (Render or Cloudflare) with your CoinGecko Demo key; set its URL in `eas.json` or in app Settings
 - [ ] Build the APK (`BUILD_APK_WINDOWS.md`), test on mainnet with tiny amounts (Phantom or Fake Wallet)
-- [ ] Push the repo to GitHub (`dayowin123/Orbit`), create a release, attach the APK
+- [ ] Push the repo to GitHub (`dayowin123/Teza8`), create a release, attach the APK
 - [ ] Add screenshots to `docs/screenshots/` and the README
 - [ ] Record and upload the demo video, paste links above and in the README
 - [ ] Submit on Superteam Earn before 15 Dec 2026 23:59 UTC
