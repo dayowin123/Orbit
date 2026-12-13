@@ -1,7 +1,7 @@
 import { base64urlDecode, base64urlEncode, utf8Decode, utf8Encode } from '../base64url'
 import { isValidAddress } from '../address'
 import { APP_SCHEME } from '../deeplink'
-import { Cadence, CADENCE_DAYS, Circle, isRetiredTestCircleId } from './types'
+import { Cadence, Circle, isCadence, isRetiredTestCircleId } from './types'
 
 /** v2: the share is in US dollars and members choose the token at pay time. v1 (USDC amount + mint) still decodes. */
 export const INVITE_VERSION = 2
@@ -40,7 +40,7 @@ export function validateCircle(c: Circle): string[] {
     errors.push('Share must be between $0.01 and $1,000,000')
   else if (Math.abs(Math.round(c.amountUsd * 100) - c.amountUsd * 100) > 1e-6)
     errors.push('Share must be in whole cents (e.g. 20 or 12.50)')
-  if (!(c.cadence in CADENCE_DAYS)) errors.push('Cadence must be weekly or biweekly')
+  if (!isCadence(c.cadence)) errors.push('How often must be weekly, every 2 weeks, or every 1 to 365 days')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.startDate) || Number.isNaN(Date.parse(c.startDate)))
     errors.push('Start date must be YYYY-MM-DD')
   if (!Array.isArray(c.members) || c.members.length < 1) errors.push('A Circle needs at least 1 member')

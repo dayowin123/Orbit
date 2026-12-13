@@ -5,7 +5,7 @@
 import type { CirclePayment } from '../chain/payments'
 import { roundStatus } from '../chain/payments'
 import { currentRound, payoutRoundFor, potUsd, roundDueDate, totalRounds } from './rounds'
-import { Circle } from './types'
+import { cadenceWords, Circle } from './types'
 
 export interface CircleSummary {
   /** "Round 2 of 4", "Starts Dec 12", "Completed", "Waiting for members". */
@@ -31,7 +31,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** "Dec 12" in UTC (round dates are UTC days). */
 export const shortDay = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`
 
-export const cadenceLabel = (c: Circle['cadence']) => (c === 'weekly' ? 'Weekly' : 'Every 2 weeks')
+export { cadenceLabel } from './types'
 
 export function circleSummary(
   circle: Circle,
@@ -77,5 +77,5 @@ export const weekdayDay = (d: Date) => `${WEEKDAY_SHORT[d.getUTCDay()]}, ${short
 /** "5 members · weekly" for the Circle screen header. */
 export function membersLine(circle: Pick<Circle, 'members' | 'cadence'>): string {
   const n = circle.members.length
-  return `${n} member${n === 1 ? '' : 's'} · ${circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'}`
+  return `${n} member${n === 1 ? '' : 's'} · ${cadenceWords(circle.cadence)}`
 }

@@ -28,7 +28,7 @@ import { LivelyAvatar } from '@/components/motion'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
 import { PredictionBanner } from '@/components/prediction-banner'
-import { useSignText } from '@/services/wallet'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { isRoundPaid } from '@/lib/circle/paid-marks'
 import { useProfile } from '@/services/profile'
 import { useSettings } from '@/components/settings-provider'
@@ -98,7 +98,8 @@ export default function CircleScreen() {
   }
   const tab = picked ?? (wantsPredict ? 'predict' : 'members')
   const marks = usePaidMarks()
-  const signText = useSignText()
+  const [askDelete, setAskDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [inviteOpen, setShowInvite] = useState<boolean | null>(null)
   const [showActivity, setShowActivity] = useState(false)
   const market = useMarket()
@@ -192,25 +193,21 @@ export default function CircleScreen() {
     }
   }
 
-  const confirmRemove = () =>
-    Alert.alert(
-      'Delete this Circle?',
-      'It is removed for good and will not come back, even after clearing app data. Your wallet signs a short message to record it (no fee). Payments on chain are unaffected. To see it again, join from an invite.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteCircleOnPhone(circle.id, { address: me, sign: signText })
-            refresh()
-            refreshMeta()
-            if (router.canGoBack()) router.back()
-            else router.replace('/circles')
-          },
-        },
-      ],
-    )
+  const confirmRemove = () => setAskDelete(true)
+  // Deleting opens no wallet: the tombstone is kept on this phone and on the Circle hub.
+  const doDelete = async () => {
+    setDeleting(true)
+    try {
+      await deleteCircleOnPhone(circle.id, { address: me })
+    } finally {
+      setDeleting(false)
+      setAskDelete(false)
+    }
+    refresh()
+    refreshMeta()
+    if (router.canGoBack()) router.back()
+    else router.replace('/circles')
+  }
 
   const shareUsd = amountForRound(circle, round)
   const pot = potUsd(circle, round)
@@ -582,6 +579,16 @@ export default function CircleScreen() {
         ) : null}
         <ListRow icon="trash" title="Delete Circle" destructive onPress={confirmRemove} chevron={false} />
       </ListSection>
+      <ConfirmDialog
+        visible={askDelete}
+        title="Delete this Circle?"
+        message="It is removed from your Circles and stays gone, even after clearing app data. Payments already on chain are not affected. To see it again, join from an invite."
+        confirmLabel="Delete"
+        destructive
+        busy={deleting}
+        onConfirm={doDelete}
+        onCancel={() => setAskDelete(false)}
+      />
 
       <Attribution />
     </Screen>

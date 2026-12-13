@@ -223,7 +223,15 @@ export const TOOLS = [
       properties: {
         name: { type: 'string', description: 'Circle name' },
         amountUsd: { type: 'number', description: 'Dollar share each member pays per round' },
-        frequency: { type: 'string', enum: ['weekly', 'biweekly'], description: 'weekly or every 2 weeks' },
+        frequency: {
+          type: 'string',
+          enum: ['weekly', 'biweekly', 'custom'],
+          description: 'weekly, every 2 weeks, or custom (then set everyDays)',
+        },
+        everyDays: {
+          type: 'integer',
+          description: 'Only for custom: days between contributions, 1 to 365 (e.g. 3 for every 3 days)',
+        },
       },
       required: ['name', 'amountUsd'],
     },
@@ -369,12 +377,11 @@ export function toAppAction(call) {
     const amountUsd = typeof a.amountUsd === 'string' ? Number(a.amountUsd.replace(/^\$/, '')) : a.amountUsd
     if (!name || typeof amountUsd !== 'number' || !Number.isFinite(amountUsd) || amountUsd < 0.01 || amountUsd > 1e6)
       return null
-    const f = String(a.frequency ?? 'weekly').toLowerCase()
     return {
       type: 'create_circle',
       name,
       amountUsd: Math.round(amountUsd * 100) / 100,
-      cadence: /bi|2|two|fortnight/.test(f) ? 'biweekly' : 'weekly',
+      cadence: cadenceFromArgs(a.frequency, a.everyDays),
     }
   }
   if (call.name === 'move_to_teza8') {
@@ -707,10 +714,35 @@ export function isPlaceholderReply(text) {
   )
 }
 
+/**
+ * Circle cadence from the model's arguments: 'weekly', 'biweekly', or 'd' + days (1 to 365) for a
+ * custom period. Reads everyDays first, then words like "every 3 days", "daily", "monthly".
+ */
+export function cadenceFromArgs(frequency, everyDays) {
+  const fromDays = (n) => (n === 7 ? 'weekly' : n === 14 ? 'biweekly' : `d${n}`)
+  const d = typeof everyDays === 'string' ? Number(everyDays) : everyDays
+  if (Number.isInteger(d) && d >= 1 && d <= 365) return fromDays(d)
+  const f = String(frequency ?? 'weekly').toLowerCase()
+  const days = /(\d{1,3})\s*-?\s*days?/.exec(f)
+  if (days && Number(days[1]) >= 1 && Number(days[1]) <= 365) return fromDays(Number(days[1]))
+  if (/\b(daily|every ?day|each day)\b/.test(f)) return 'd1'
+  if (/month/.test(f)) return 'd30'
+  return /bi|2|two|fortnight/.test(f) ? 'biweekly' : 'weekly'
+}
+
+/** "a week", "every 2 weeks", "a day", "every 3 days" for a cadence. */
+export function cadencePer(c) {
+  if (c === 'weekly') return 'a week'
+  if (c === 'biweekly') return 'every 2 weeks'
+  const m = typeof c === 'string' ? /^d(\d{1,3})$/.exec(c) : null
+  if (!m) return 'a week'
+  return m[1] === '1' ? 'a day' : `every ${m[1]} days`
+}
+
 function defaultActionReply(action) {
   if (action.type === 'navigate') return `Tap below to open ${SCREEN_LABELS[action.screen] ?? 'it'}.`
   if (action.type === 'create_circle')
-    return `Here is your new Circle, ${action.name}, at $${action.amountUsd.toFixed(2)} ${action.cadence === 'weekly' ? 'a week' : 'every 2 weeks'}. Tap confirm and it is set up.`
+    return `Here is your new Circle, ${action.name}, at $${action.amountUsd.toFixed(2)} ${cadencePer(action.cadence)}. Tap confirm and it is set up.`
   if (action.type === 'move_to_teza8')
     return `Ready to move ${action.amount ? `${action.amount} ` : ''}${action.token} from Phantom to your Teza8 Wallet. Check it and confirm.`
   if (action.type === 'start_prediction') return 'Prediction lined up. Check the details and confirm to stake.'

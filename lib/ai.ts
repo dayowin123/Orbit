@@ -4,7 +4,7 @@
  * a compact snapshot of its own state; the proxy answers with text and, when needed, an action.
  */
 import { Intent } from './intents'
-import { Circle } from './circle/types'
+import { cadencePer, cadenceWords, Circle, isCadence } from './circle/types'
 import {
   amountForRound,
   currentRound,
@@ -173,7 +173,7 @@ export function actionToIntent(action: unknown): Intent | null {
       type: 'create_circle',
       name,
       amountUsd: Math.round(amountUsd * 100) / 100,
-      cadence: a.cadence === 'biweekly' ? 'biweekly' : 'weekly',
+      cadence: isCadence(a.cadence) ? a.cadence : 'weekly',
     }
   }
   if (a.type === 'move_to_teza8') {
@@ -341,7 +341,7 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
       const received = me ? pays.filter((p) => p.recipient === me) : []
       return {
         name: c.name,
-        type: `Savings Circle (rotating payout), ${c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'}`,
+        type: `Savings Circle (rotating payout), ${cadenceWords(c.cadence)}`,
         createdBy: i.hosts?.[c.id] ? nameOf(i.hosts[c.id]) : null,
         youAreHost: !!me && i.hosts?.[c.id] === me,
         shareUsd: c.amountUsd,
@@ -725,7 +725,7 @@ export function actionCardText(intent: Intent): { title: string; detail: string;
     case 'create_circle':
       return {
         title: `Create Circle "${intent.name}"`,
-        detail: `${usd2(intent.amountUsd)} ${intent.cadence === 'weekly' ? 'a week' : 'every 2 weeks'} per member. You start as the first member and can invite people after.`,
+        detail: `${usd2(intent.amountUsd)} ${cadencePer(intent.cadence)} per member. You start as the first member and can invite people after.`,
         money: false,
       }
     case 'move_to_teza8':

@@ -5,7 +5,7 @@
  *  - members see each other's names and avatars instead of bare addresses.
  * Payments stay on chain; this only shares who is in the Circle.
  */
-import { CADENCE_DAYS, Circle, isRetiredTestCircleId, TermSegment } from './types'
+import { cadenceWords, Circle, isCadence, isRetiredTestCircleId, TermSegment } from './types'
 import { termsDiffer } from './edit'
 import { formatUsdCents } from '../pricing'
 
@@ -52,7 +52,7 @@ function isCircle(c: unknown): c is Circle {
     typeof x.id === 'string' &&
     typeof x.name === 'string' &&
     typeof x.amountUsd === 'number' &&
-    (x.cadence === 'weekly' || x.cadence === 'biweekly') &&
+    isCadence(x.cadence) &&
     typeof x.startDate === 'string' &&
     Array.isArray(x.members) &&
     x.members.length > 0 &&
@@ -67,7 +67,7 @@ export function cleanSchedule(raw: unknown): TermSegment[] | undefined {
   for (const s of raw as any[]) {
     if (!s || !Number.isInteger(s.from) || s.from < 1) return undefined
     if (typeof s.amountUsd !== 'number' || !(s.amountUsd > 0)) return undefined
-    if (!(s.cadence in CADENCE_DAYS)) return undefined
+    if (!isCadence(s.cadence)) return undefined
     if (typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date)) return undefined
     if (out.length && s.from <= out[out.length - 1].from) return undefined
     out.push({ from: s.from, amountUsd: s.amountUsd, cadence: s.cadence, date: s.date })
@@ -167,7 +167,7 @@ export function describeEvent(e: SyncEvent, nameOf: (a: string) => string): { ti
   if (e.kind === 'added')
     return {
       title: `You were added to ${e.circle.name}`,
-      body: `${nameOf(e.by)} added you to a ${formatUsdCents(e.circle.amountUsd)} ${e.circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} Circle. Tap to see your turn.`,
+      body: `${nameOf(e.by)} added you to a ${formatUsdCents(e.circle.amountUsd)} ${cadenceWords(e.circle.cadence)} Circle. Tap to see your turn.`,
     }
   if (e.kind === 'joined')
     return {
@@ -196,9 +196,21 @@ export function newHostToken(randomBytes: (n: number) => Uint8Array): string {
   return [...randomBytes(24)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Message the wallet signs to delete (hide) a Circle server side. Must match proxy hideMessage. */
+/**
+ * Message an older build had the wallet sign to delete (hide) a Circle. Kept so the text stays in
+ * step with the proxy's hideMessage, which still checks a signature when one is sent.
+ */
 export function hideMessage(id: string, address: string, ts: number): string {
   return `Teza8: delete Circle ${id} for ${address} at ${ts}`
+}
+
+/** Body for POST /circles/hide. No signature: deleting never opens the wallet. */
+export function hideRequest(
+  id: string,
+  address: string,
+  nowMs = Date.now(),
+): { id: string; address: string; ts: number } {
+  return { id, address, ts: Math.floor(nowMs / 1000) }
 }
 
 /** Adds the server's tombstones (Circles this wallet deleted on any phone) to the local list. */

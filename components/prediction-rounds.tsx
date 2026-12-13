@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Alert, Linking, StyleSheet, View } from 'react-native'
-import { Body, Button, Card, Chip, Divider, ErrorText, Field, H2, Muted, Row, Segmented } from '@/components/ui'
+import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native'
+import { Body, Button, Card, Chip, Divider, ErrorText, Field, H2, Label, Muted, Row, Segmented } from '@/components/ui'
+import { Icon } from '@/components/icon'
+import { finishedRounds, HISTORY_PREVIEW, historyRow, liveRounds, visibleHistory } from '@/lib/predict-history'
 import { colors, space } from '@/constants/theme'
 import { useLivePrice } from '@/services/hooks'
 import { LiveRoundCard } from '@/components/live-round-card'
@@ -15,7 +17,6 @@ import {
   entryOpen,
   OpenRoundExists,
   openRoundOf,
-  resultView,
   soloNotice,
   entryStake,
   formatStake,
@@ -110,26 +111,8 @@ function StakeForm({
   )
 }
 
-function ResultCard({ round, name }: { round: PredRound; name: (a: string) => string }) {
-  const view = resultView(round, name)
-  if (!view) return null
-  const refund = (round.result?.kind ?? round.settled?.kind) === 'refund'
-  return (
-    <View style={[pr.result, { borderColor: refund ? colors.border : colors.green }]}>
-      <Body style={{ fontWeight: '600', color: refund ? colors.text : colors.green }}>{view.headline}</Body>
-      {view.lines.map((l) => (
-        <Muted key={l}>{l}</Muted>
-      ))}
-      {view.explorerSignature ? (
-        <Muted style={{ color: colors.accent }} onPress={() => Linking.openURL(explorerTxUrl(view.explorerSignature!))}>
-          {refund ? 'View refund on explorer' : 'View payout on explorer'}
-        </Muted>
-      ) : null}
-    </View>
-  )
-}
-
-function RoundCard({
+/** The running round as one card: asset, countdown, pot, players, guesses and Join. */
+function LiveRound({
   round,
   me,
   name,
@@ -137,7 +120,6 @@ function RoundCard({
   onJoin,
   autoJoin,
   initialGuess,
-  highlight,
 }: {
   round: PredRound
   me: string | null
@@ -146,12 +128,11 @@ function RoundCard({
   onJoin: (r: PredRound, guess: number, amountRaw: bigint) => Promise<void>
   autoJoin?: boolean
   initialGuess?: string
-  highlight?: boolean
 }) {
   const [joining, setJoining] = useState(!!autoJoin)
   const asset = PRED_ASSETS[round.asset]
-  const live = useLivePrice(round.status === 'settled' ? null : round.coingeckoId)
-  const price = round.settled?.priceUsd ?? live.data?.price ?? null
+  const live = useLivePrice(round.coingeckoId)
+  const price = live.data?.price ?? null
   const ranked = [...round.entries].sort((a, b) =>
     price == null ? 0 : Math.abs(a.guess - price) - Math.abs(b.guess - price),
   )
@@ -159,55 +140,48 @@ function RoundCard({
   const coin = roundCoin(round)
   const canEnter = round.status === 'open' && entryOpen(round.lock, now)
   const closeAt = round.lock - ENTRY_MARGIN_S
-  const statusText =
-    round.status === 'open' && canEnter
-      ? `Join before ${clockTime(closeAt)} (${timeLeft(closeAt, now)} left) · ends in ${timeLeft(round.end, now)}`
-      : round.status === 'open'
-        ? `Entries closed · ends in ${timeLeft(round.end, now)}`
-        : round.status === 'locked'
-          ? `Guesses closed · ends in ${timeLeft(round.end, now)}`
-          : round.status === 'settling'
-            ? round.entries.length < 2
-              ? 'Ended with one player · returning the stake…'
-              : 'Ended · paying the winner…'
-            : round.settled?.kind === 'refund'
-              ? 'Only one player · stake returned'
-              : `Settled at ${price != null ? formatUsd(price) : '—'}`
+  const players = round.entries.length
+  const statusText = canEnter
+    ? `Join before ${clockTime(closeAt)}`
+    : round.status === 'settling'
+      ? players < 2
+        ? 'Ended with one player. Returning the stake.'
+        : 'Ended. Paying the winner.'
+      : `Guesses closed. Ends in ${timeLeft(round.end, now)}`
   const solo = soloNotice(round, now)
   return (
-    <Card style={highlight ? { borderColor: BRAND.violet, borderWidth: 1 } : undefined}>
+    <Card style={{ borderColor: BRAND.blue, borderWidth: 1, gap: space.md }}>
       <Row>
-        <H2>
-          {asset.label} · prize {formatStake(roundPot(round), coin)}
-        </H2>
-        <Muted>{round.entries.length} in</Muted>
+        <View style={{ flexShrink: 1 }}>
+          <H2>{asset.label} round</H2>
+          <Muted style={canEnter ? { color: colors.text } : undefined}>{statusText}</Muted>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Body style={{ fontWeight: '600' }}>{formatStake(roundPot(round), coin)}</Body>
+          <Muted>
+            {players} player{players === 1 ? '' : 's'}
+          </Muted>
+        </View>
       </Row>
-      <Muted style={canEnter ? { color: colors.text } : undefined}>{statusText}</Muted>
-      {solo ? (
-        <View style={pr.solo}>
-          <Muted style={{ color: colors.amber }}>{solo}</Muted>
+      <LiveRoundCard round={round} fallbackPrice={price} nameOf={name} bare />
+      {solo ? <Muted style={{ color: colors.amber }}>{solo}</Muted> : null}
+      {ranked.length ? (
+        <View>
+          {ranked.map((e, i) => (
+            <View key={e.signature}>
+              {i ? <Divider /> : null}
+              <Row style={{ paddingVertical: 8 }}>
+                <Body style={{ flex: 1, fontWeight: i === 0 && price != null ? '600' : '400' }} numberOfLines={1}>
+                  {e.player === me ? 'You' : name(e.player)}
+                </Body>
+                <Body>{formatUsd(e.guess)}</Body>
+                <Muted style={{ width: 92, textAlign: 'right' }}>{formatStake(entryStake(e), coin)}</Muted>
+              </Row>
+            </View>
+          ))}
         </View>
       ) : null}
-      {round.settled ? <ResultCard round={round} name={name} /> : null}
-      <LiveRoundCard round={round} fallbackPrice={live.data?.price ?? null} nameOf={name} />
-      {price != null && round.status !== 'settled' ? <Muted>Closest guess leads</Muted> : null}
-      {ranked.map((e, i) => {
-        const won = round.settled?.winners.includes(e.player)
-        return (
-          <View key={e.signature}>
-            {i ? <Divider /> : null}
-            <Row style={{ paddingVertical: 6 }}>
-              <Body style={{ flex: 1, fontWeight: won || (i === 0 && price != null) ? '600' : '400' }}>
-                {name(e.player)}
-                {won ? ' · winner' : ''}
-              </Body>
-              <Body>{formatUsd(e.guess)}</Body>
-              <Muted style={{ width: 92, textAlign: 'right' }}>{formatStake(entryStake(e), coin)}</Muted>
-            </Row>
-          </View>
-        )
-      })}
-      {canEnter && joined ? <Muted>You are in. Closest guess takes the pot when the timer ends.</Muted> : null}
+      {canEnter && joined ? <Muted>You are in. Closest guess takes the pot.</Muted> : null}
       {canEnter && !joined ? (
         joining ? (
           <StakeForm
@@ -227,6 +201,69 @@ function RoundCard({
         )
       ) : null}
     </Card>
+  )
+}
+
+const TONE = { win: colors.green, refund: colors.muted, other: colors.text } as const
+
+/** One finished round: a single line, tap for guesses, final price and the explorer link. */
+function HistoryLine({
+  round,
+  me,
+  name,
+  open,
+  onToggle,
+  first,
+}: {
+  round: PredRound
+  me: string | null
+  name: (a: string) => string
+  open: boolean
+  onToggle: () => void
+  first: boolean
+}) {
+  const row = historyRow(round, me, name)
+  return (
+    <View>
+      {first ? null : <Divider />}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${row.asset} ${row.when} ${row.result}`}
+        onPress={onToggle}
+        style={({ pressed }) => [pr.line, pressed && { opacity: 0.7 }]}
+      >
+        <Body style={{ fontWeight: '600', width: 44 }}>{row.asset}</Body>
+        <Muted style={{ flex: 1 }} numberOfLines={1}>
+          {row.when}
+        </Muted>
+        <Body style={{ color: TONE[row.tone], fontWeight: row.tone === 'win' ? '600' : '400' }} numberOfLines={1}>
+          {row.result}
+        </Body>
+        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} color={colors.faint} />
+      </Pressable>
+      {open ? (
+        <View style={pr.details}>
+          {row.finalPrice ? <Muted>{row.finalPrice} (CoinGecko)</Muted> : null}
+          {row.note ? <Muted>{row.note}</Muted> : null}
+          {row.guesses.map((g) => (
+            <Row key={g.name + g.guess} style={{ paddingVertical: 2 }}>
+              <Body style={{ flex: 1, fontWeight: g.won ? '600' : '400' }} numberOfLines={1}>
+                {g.name}
+                {g.won ? ' · winner' : ''}
+              </Body>
+              <Body>{g.guess}</Body>
+              <Muted style={{ width: 92, textAlign: 'right' }}>{g.stake}</Muted>
+            </Row>
+          ))}
+          {row.signature ? (
+            <Muted style={{ color: colors.accent }} onPress={() => Linking.openURL(explorerTxUrl(row.signature!))}>
+              {row.tone === 'refund' ? 'View refund on explorer' : 'View payout on explorer'}
+            </Muted>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
   )
 }
 
@@ -276,20 +313,31 @@ export function PredictionRounds({
         : 'You are in. Closest guess takes the pot when the timer ends.',
       [{ text: 'View', onPress: () => Linking.openURL(explorerTxUrl(sig)) }, { text: 'OK' }],
     )
-  const list = [...(rounds.data ?? [])].sort((a, b) =>
-    a.id === focusRound ? -1 : b.id === focusRound ? 1 : a.id === open?.id ? -1 : b.id === open?.id ? 1 : 0,
+  const running = liveRounds(rounds.data)
+  const finished = finishedRounds(rounds.data)
+  const [showAll, setShowAll] = useState(false)
+  const [expanded, setExpanded] = useState<string | null>(
+    focusRound && finished.some((r) => r.id === focusRound) ? focusRound : null,
   )
+  const history = visibleHistory(finished, showAll, focusRound)
+  const join = async (round: PredRound, guess: number, amountRaw: bigint) => {
+    const res = await stake(
+      cfg.data!,
+      { kind: 'join', roundId: round.id, guess, amountRaw, coin: roundCoin(round), lock: round.lock },
+      base,
+    )
+    done(res.signature, round.entries.length < 1)
+  }
 
   return (
     <View style={{ gap: space.sm }}>
-      <Row>
-        <H2>Prediction rounds</H2>
-        {enabled && !creating && !open ? <Muted onPress={() => setCreating(true)}>Start a round</Muted> : null}
-      </Row>
-      <Muted>
-        One round at a time per Circle. Everyone stakes and guesses where SOL or BTC will be. Closest guess takes the
-        whole pot, paid in the same coin at the CoinGecko price. A round nobody else joins returns your stake.
-      </Muted>
+      <View style={{ gap: 2 }}>
+        <H2>Predict</H2>
+        <Muted>Guess where SOL or BTC lands. Closest guess takes the pot.</Muted>
+      </View>
+      {enabled && !creating && !open ? (
+        <Button title="Start a round" icon="plus" onPress={() => setCreating(true)} />
+      ) : null}
       {open && creatingRaw ? (
         <Muted style={{ color: colors.text }}>A round is already open in this Circle, so join that one below.</Muted>
       ) : null}
@@ -367,31 +415,49 @@ export function PredictionRounds({
         </Card>
       ) : null}
 
-      {list.map((r) => {
-        const target = r.id === (focusRound ?? open?.id)
+      {running.map((r) => {
+        const target = r.id === (focusRound ?? open?.id) || r.id === open?.id
         return (
-          <RoundCard
+          <LiveRound
             key={r.id}
             round={r}
             me={me}
             name={(a) => name(a) || shortAddress(a)}
             now={now}
-            highlight={target && r.id === open?.id}
             autoJoin={target && r.id === open?.id && !!prefill}
             initialGuess={target ? prefill?.guess : undefined}
-            onJoin={async (round, guess, amountRaw) => {
-              const res = await stake(
-                cfg.data!,
-                { kind: 'join', roundId: round.id, guess, amountRaw, coin: roundCoin(round), lock: round.lock },
-                base,
-              )
-              done(res.signature, round.entries.length < 1)
-            }}
+            onJoin={join}
           />
         )
       })}
+
+      {finished.length ? (
+        <View style={{ gap: space.sm, marginTop: space.sm }}>
+          <Row>
+            <Label>History</Label>
+            {finished.length > HISTORY_PREVIEW ? (
+              <Muted onPress={() => setShowAll(!showAll)}>
+                {showAll ? 'Show less' : `Show all (${finished.length})`}
+              </Muted>
+            ) : null}
+          </Row>
+          <Card style={{ paddingVertical: space.xs, gap: 0 }}>
+            {history.map((r, i) => (
+              <HistoryLine
+                key={r.id}
+                round={r}
+                me={me}
+                name={(a) => name(a) || shortAddress(a)}
+                open={expanded === r.id}
+                onToggle={() => setExpanded(expanded === r.id ? null : r.id)}
+                first={i === 0}
+              />
+            ))}
+          </Card>
+        </View>
+      ) : null}
       {enabled && rounds.data && !rounds.data.length && !creating ? (
-        <Muted>No rounds yet. Start one and your Circle gets a notification to join.</Muted>
+        <Muted>No rounds yet. Start one and your Circle gets a notification.</Muted>
       ) : null}
       {rounds.error ? <ErrorText error={rounds.error} /> : null}
     </View>
@@ -399,6 +465,6 @@ export function PredictionRounds({
 }
 
 const pr = StyleSheet.create({
-  result: { gap: 4, padding: 12, borderRadius: 12, borderWidth: 1, backgroundColor: '#101116' },
-  solo: { padding: 10, borderRadius: 10, backgroundColor: '#2A2214' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 12, minHeight: 48 },
+  details: { gap: 6, paddingBottom: space.md, paddingLeft: 44 + space.sm },
 })

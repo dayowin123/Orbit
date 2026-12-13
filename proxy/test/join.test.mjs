@@ -15,7 +15,7 @@ test('join page opens the app and escapes the Circle name', async () => {
   assert.match(res.headers.get('content-type'), /text\/html/)
   const html = await res.text()
   assert.match(html, /intent:\/\/join\?v=2&amp;d=/)
-  assert.match(html, /package=com\.dayowin\.orbit/)
+  assert.match(html, /package=com\.dayowin\.teza8/)
   assert.match(html, /Lambo &lt;b&gt;/)
   assert.doesNotMatch(html, /Lambo <b>/)
   assert.match(html, /\$50 share · weekly · 2 members/)

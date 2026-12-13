@@ -6,7 +6,7 @@
  */
 import type { CirclePayment } from '../chain/payments'
 import { amountForRound, currentRound, roundDueDate, segmentsOf } from './rounds'
-import { Cadence, CADENCE_DAYS, Circle, TermSegment } from './types'
+import { Cadence, Circle, isCadence, TermSegment } from './types'
 
 export interface CircleEdit {
   name?: string
@@ -66,7 +66,7 @@ export function applyHostEdit(circle: Circle, edit: CircleEdit, now: Date = new 
   if (!from) throw new Error('Every round has started, so the share and schedule can no longer change')
   const err = validShare(amountUsd)
   if (err) throw new Error(err)
-  if (!(cadence in CADENCE_DAYS)) throw new Error('Pick weekly or every 2 weeks')
+  if (!isCadence(cadence)) throw new Error('Pick weekly, every 2 weeks, or 1 to 365 days')
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new Error('Pick a valid date')
   const dateMs = Date.parse(`${date}T00:00:00Z`)
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())

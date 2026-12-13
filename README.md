@@ -80,7 +80,9 @@ orbit:v2 c=<circleId> r=<round> m=<member> usd=20.00 tok=SOL px=187.4213 ts=1765
 
 ### Deleting a Circle sticks
 
-Deleting a Circle signs a short message (no fee) and records it on the Circle hub (`POST /circles/hide`, a tombstone per wallet + Circle). `/circles/mine` leaves it out and returns the list as `hidden`, so clearing the app's data or reinstalling does not bring it back. Joining again from an invite clears it.
+Deleting a Circle opens no wallet and signs nothing. The app records it on the Circle hub (`POST /circles/hide`, a tombstone per wallet + Circle); the hub accepts it only from a member of a Circle it knows, at most 20 an hour per wallet, since a tombstone only hides that Circle from that wallet's own restore. `/circles/mine` leaves it out and returns the list as `hidden`, so clearing the app's data or reinstalling does not bring it back. Joining again from an invite clears it.
+
+A Circle pays weekly, every 2 weeks, or every 1 to 365 days (Custom). Custom periods are stored as `d` plus the days (`d3`, `d30`); 7 and 14 days are stored as `weekly` and `biweekly`.
 
 ### Project layout
 

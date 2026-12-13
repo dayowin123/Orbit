@@ -1,20 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Alert, View } from 'react-native'
-import {
-  Body,
-  Button,
-  Card,
-  Chip,
-  ErrorText,
-  Field,
-  H2,
-  ListRow,
-  ListSection,
-  Muted,
-  Row,
-  Screen,
-} from '@/components/ui'
+import { Body, Button, Card, ErrorText, Field, H2, ListRow, ListSection, Muted, Screen } from '@/components/ui'
 import { Avatar } from '@/components/avatar'
 import { space } from '@/constants/theme'
 import { publishCircle } from '@/services/circle-sync'
@@ -25,7 +12,9 @@ import { avatarForAddress } from '@/lib/avatars'
 import { shortAddress } from '@/lib/address'
 import { applyHostEdit, editDateDefault, firstEditableRound, removableMembers, removeMember } from '@/lib/circle/edit'
 import { amountForRound, segmentFor } from '@/lib/circle/rounds'
-import { Cadence, Circle } from '@/lib/circle/types'
+import { Circle } from '@/lib/circle/types'
+import { CadencePicker, DateStepper } from '@/components/circle-form-fields'
+import { CadenceChoice, cadenceFromForm, choiceOf } from '@/lib/circle/form'
 import { friendlyError } from '@/lib/net-errors'
 
 /**
@@ -77,7 +66,9 @@ function EditForm({ circle, me, onSaved }: { circle: Circle; me: string; onSaved
   const seg = from ? segmentFor(circle, from) : null
   const [name, setName] = useState(circle.name)
   const [amount, setAmount] = useState(String(from ? amountForRound(circle, from) : circle.amountUsd))
-  const [cadence, setCadence] = useState<Cadence>(seg?.cadence ?? circle.cadence)
+  const initial = choiceOf(seg?.cadence ?? circle.cadence)
+  const [choice, setChoice] = useState<CadenceChoice>(initial.choice)
+  const [customDays, setCustomDays] = useState(initial.days)
   const [date, setDate] = useState(editDateDefault(circle) ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +88,9 @@ function EditForm({ circle, me, onSaved }: { circle: Circle; me: string; onSaved
     setError(null)
     setBusy(true)
     try {
+      const cad = cadenceFromForm(choice, customDays)
+      if ('error' in cad) throw new Error(cad.error)
+      const cadence = cad.cadence
       const next = applyHostEdit(circle, {
         name,
         ...(from ? { amountUsd: Number(amount.replace(/[$,\s]/g, '')), cadence, nextDate: date } : {}),
@@ -139,16 +133,10 @@ function EditForm({ circle, me, onSaved }: { circle: Circle; me: string; onSaved
               : 'Rounds already under way keep their share and date. The change applies from the next round.'}
           </Muted>
           <Field label="Share per member (USD)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-          <Row style={{ justifyContent: 'flex-start', gap: space.xs }}>
-            <Chip label="Weekly" active={cadence === 'weekly'} onPress={() => setCadence('weekly')} />
-            <Chip label="Every 2 weeks" active={cadence === 'biweekly'} onPress={() => setCadence('biweekly')} />
-          </Row>
-          <Field
-            label={from === 1 ? 'First round date (YYYY-MM-DD)' : `Round ${from} date (YYYY-MM-DD)`}
-            value={date}
-            onChangeText={setDate}
-            autoCapitalize="none"
-          />
+          <CadencePicker choice={choice} days={customDays} onChoice={setChoice} onDays={setCustomDays} />
+          {date ? (
+            <DateStepper label={from === 1 ? 'First round' : `Round ${from}`} value={date} onChange={setDate} />
+          ) : null}
         </Card>
       ) : (
         <Muted>Every round has started, so only the name can change.</Muted>

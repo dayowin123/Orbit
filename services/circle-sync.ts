@@ -4,7 +4,7 @@ import { Circle } from '@/lib/circle/types'
 import {
   describeEvent,
   freshAddedEvents,
-  hideMessage,
+  hideRequest,
   joinMessage,
   mergeTombstones,
   MemberProfile,
@@ -175,23 +175,20 @@ export async function joinCircle(
 
 /**
  * Deletes a Circle for good. A tombstone on this phone keeps every sync, list and notification
- * from bringing it back, and (when `opts` carries the wallet and a signer) the hub records it too,
- * keyed by wallet + Circle id, so clearing the app's data or reinstalling does not restore it.
- * Joining again from an invite clears both. Returns whether the hub recorded it.
+ * from bringing it back, and (when `opts` carries the wallet) the hub records it too, keyed by
+ * wallet + Circle id, so clearing the app's data or reinstalling does not restore it. No wallet
+ * opens and nothing is signed: the hub accepts the tombstone from a member of that Circle (rate
+ * limited), since it only hides the Circle from that wallet's own restore. Joining again from an
+ * invite clears both. Returns whether the hub recorded it.
  */
-export async function deleteCircleOnPhone(
-  id: string,
-  opts?: { address: string | null; sign?: (message: string) => Promise<string> },
-): Promise<boolean> {
+export async function deleteCircleOnPhone(id: string, opts?: { address: string | null }): Promise<boolean> {
   let recorded = false
-  if (opts?.address && opts.sign) {
+  if (opts?.address) {
     try {
-      const ts = Math.floor(Date.now() / 1000)
-      const sig = await opts.sign(hideMessage(id, opts.address, ts))
-      await call('/circles/hide', { method: 'POST', body: { id, address: opts.address, ts, sig } })
+      await call('/circles/hide', { method: 'POST', body: hideRequest(id, opts.address) })
       recorded = true
     } catch {
-      // Wallet closed or offline: still deleted on this phone (an older Worker has no /circles/hide).
+      // Offline or an older Worker: it is still deleted on this phone.
     }
   }
   await markCircleDeleted(id)

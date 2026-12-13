@@ -12,10 +12,13 @@
  *   GET  /circles/get?id=<id>      the Circle, its members' public names and its activity
  *   GET  /circles/mine?w=<wallet>  every Circle that wallet is a member of (minus the ones it hid),
  *        plus `hidden`: the ids it hid, so a phone that lost its data keeps them deleted
- *   POST /circles/hide     { id, address, ts, sig }
- *        The user deleted (or left) a Circle on their phone. `sig` signs hideMessage(id, address, ts).
- *        A tombstone keyed by wallet + Circle id keeps it out of /circles/mine, so clearing the app's
- *        data or reinstalling does not bring it back. Joining again from an invite clears it.
+ *   POST /circles/hide     { id, address, ts, sig? }
+ *        The user deleted (or left) a Circle on their phone. A tombstone keyed by wallet + Circle id
+ *        keeps it out of /circles/mine, so clearing the app's data or reinstalling does not bring it
+ *        back. Joining again from an invite clears it. No wallet signature is needed (deleting must
+ *        not open a wallet): a tombstone only hides that Circle from that wallet's own restore, and
+ *        the wallet must be a member of a Circle the hub knows. Unsigned hides are rate limited per
+ *        wallet. An older app may still send `sig`; when present it must match.
  *
  * Only public data is stored: Circle terms, wallet addresses, display names, avatar numbers.
  * Storage is a Durable Object (SQLite, free plan) in production and a Map in tests.
@@ -30,6 +33,19 @@ const ID_RE = /^[a-z0-9]{6,16}$/
 const ADDR_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
+/**
+ * How often members pay: 'weekly', 'biweekly', or 'd' + a custom number of days from 1 to 365
+ * ('d3', 'd30'). Same rule as the app's lib/circle/types.ts cadenceDays.
+ */
+export function cadenceDays(c) {
+  if (c === 'weekly') return 7
+  if (c === 'biweekly') return 14
+  const m = typeof c === 'string' ? /^d([1-9]\d{0,2})$/.exec(c) : null
+  const n = m ? Number(m[1]) : 0
+  return n >= 1 && n <= 365 ? n : null
+}
+export const isCadence = (c) => cadenceDays(c) !== null
+
 export function joinMessage(id, address, ts) {
   return `Orbit: join Circle ${id} as ${address} at ${ts}`
 }
@@ -40,6 +56,8 @@ export function hideMessage(id, address, ts) {
 }
 
 const MAX_HIDDEN = 200
+export const HIDE_LIMIT = 20
+const HIDE_WINDOW_MS = 60 * 60 * 1000
 async function hiddenOf(store, addr) {
   const v = await store.get(`h:${addr}`)
   return Array.isArray(v) ? v : []
@@ -74,7 +92,7 @@ export function validateCircle(c) {
   if (!name || name.length > 40) return 'bad name'
   const amt = Number(c.amountUsd)
   if (!Number.isFinite(amt) || amt < 0.01 || amt > 1_000_000) return 'bad share'
-  if (c.cadence !== 'weekly' && c.cadence !== 'biweekly') return 'bad cadence'
+  if (!isCadence(c.cadence)) return 'bad cadence'
   if (!DATE_RE.test(String(c.startDate ?? '')) || Number.isNaN(Date.parse(c.startDate))) return 'bad start date'
   if (!Array.isArray(c.members) || c.members.length < 1 || c.members.length > MAX_MEMBERS) return 'bad members'
   if (new Set(c.members).size !== c.members.length) return 'duplicate member'
@@ -92,7 +110,7 @@ export function validSchedule(s) {
     if (!Number.isInteger(g.from) || g.from <= last || g.from > MAX_MEMBERS) return false
     const amt = Number(g.amountUsd)
     if (!Number.isFinite(amt) || amt < 0.01 || amt > 1_000_000) return false
-    if (g.cadence !== 'weekly' && g.cadence !== 'biweekly') return false
+    if (!isCadence(g.cadence)) return false
     if (!DATE_RE.test(String(g.date ?? '')) || Number.isNaN(Date.parse(g.date))) return false
     last = g.from
   }
@@ -279,8 +297,21 @@ export async function hide(store, body, nowMs = Date.now()) {
   if (!isAddress(address)) return { status: 400, body: { error: 'bad address' } }
   if (!Number.isInteger(ts) || Math.abs(nowMs / 1000 - ts) > JOIN_WINDOW_S)
     return { status: 400, body: { error: 'Request expired. Try again.' } }
-  if (!(await verifyWalletSig(address, hideMessage(id, address, ts), String(body?.sig ?? ''))))
-    return { status: 401, body: { error: 'Wallet signature did not match' } }
+  const sig = body?.sig
+  if (sig !== undefined && sig !== null && sig !== '') {
+    if (!(await verifyWalletSig(address, hideMessage(id, address, ts), String(sig))))
+      return { status: 401, body: { error: 'Wallet signature did not match' } }
+  } else {
+    // Unsigned: only a member of a Circle the hub knows, a few times an hour.
+    const rec = await store.get(`c:${id}`)
+    const index = (await store.get(`m:${address}`)) ?? []
+    if (!rec || !(rec.circle.members.includes(address) || index.includes(id)))
+      return { status: 404, body: { error: 'Circle not found for this wallet' } }
+    const rk = `hr:${address}`
+    const recent = ((await store.get(rk)) ?? []).filter((t) => typeof t === 'number' && nowMs - t < HIDE_WINDOW_MS)
+    if (recent.length >= HIDE_LIMIT) return { status: 429, body: { error: 'Too many deletes. Try again later.' } }
+    await store.put(rk, [...recent, nowMs])
+  }
   const hidden = await hiddenOf(store, address)
   if (!hidden.includes(id)) await store.put(`h:${address}`, [...hidden, id].slice(-MAX_HIDDEN))
   return { status: 200, body: { ok: true, hidden: [...new Set([...hidden, id])].slice(-MAX_HIDDEN) } }

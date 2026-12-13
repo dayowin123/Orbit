@@ -108,10 +108,13 @@ export function LiveRoundCard({
   round,
   fallbackPrice,
   nameOf = (a) => a.slice(0, 4),
+  bare,
 }: {
   round: PredRound
   fallbackPrice: number | null
   nameOf?: (a: string) => string
+  /** Drawn inside another card: no box of its own. */
+  bare?: boolean
 }) {
   const ref = useRef<HostInstance>(null)
   const [width, setWidth] = useState(0)
@@ -134,14 +137,18 @@ export function LiveRoundCard({
     <View
       ref={ref}
       collapsable={false}
-      style={{
-        gap: space.sm,
-        padding: space.md,
-        borderRadius: radius.md,
-        backgroundColor: colors.cardAlt,
-        borderWidth: 0.5,
-        borderColor: colors.border,
-      }}
+      style={
+        bare
+          ? { gap: space.sm }
+          : {
+              gap: space.sm,
+              padding: space.md,
+              borderRadius: radius.md,
+              backgroundColor: colors.cardAlt,
+              borderWidth: 0.5,
+              borderColor: colors.border,
+            }
+      }
     >
       <Row>
         <Row style={{ gap: space.sm, justifyContent: 'flex-start', flexShrink: 1 }}>

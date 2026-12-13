@@ -2,11 +2,23 @@
 // clickable, so Orbit shares this link; the page opens the orbit:// deep link in the app, and
 // offers the APK when Orbit is not installed.
 
-const APP_PACKAGE = 'com.dayowin.orbit'
+const APP_PACKAGE = 'com.dayowin.teza8'
 export const DOWNLOAD_URL = 'https://github.com/dayowin123/Orbit/releases/latest'
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+/** "weekly", "every 2 weeks", "daily", "every 3 days" for the invite's cadence ('' when unknown). */
+export function cadenceText(c) {
+  if (c === 'weekly') return 'weekly'
+  if (c === 'biweekly') return 'every 2 weeks'
+  const m = typeof c === 'string' ? /^d([1-9]\d{0,2})$/.exec(c) : null
+  const n = m ? Number(m[1]) : 0
+  if (n === 1) return 'daily'
+  if (n === 7) return 'weekly'
+  if (n === 14) return 'every 2 weeks'
+  return n >= 2 && n <= 365 ? `every ${n} days` : ''
+}
 
 /** Reads the Circle name and share from the invite payload; never throws. */
 export function inviteSummary(d) {
@@ -16,7 +28,7 @@ export function inviteSummary(d) {
     const w = JSON.parse(decodeURIComponent(escape(atob(pad))))
     const name = String(w.n ?? '').slice(0, 60)
     const amount = Number(w.u ?? w.a)
-    const cadence = typeof w.c === 'string' ? w.c.slice(0, 20) : ''
+    const cadence = cadenceText(w.c)
     const members = Array.isArray(w.p) ? w.p.length : 0
     return { name, amount: Number.isFinite(amount) ? amount : null, cadence, members }
   } catch {

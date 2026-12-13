@@ -15,6 +15,7 @@ import { potUsd, roundDueDate } from '@/lib/circle/rounds'
 import { avatarForAddress } from '@/lib/avatars'
 import { formatUsdCents } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
+import { cadenceWords } from '@/lib/circle/types'
 import { shortAddress } from '@/lib/address'
 import { friendlyError } from '@/lib/net-errors'
 
@@ -103,8 +104,8 @@ export default function JoinScreen() {
       <H1>{c.name}</H1>
       <Card>
         <Body>
-          {formatUsdCents(c.amountUsd)} share {c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} · {c.members.length}{' '}
-          member{c.members.length === 1 ? '' : 's'} · payout {formatUsdCents(potUsd(c))}
+          {formatUsdCents(c.amountUsd)} share {cadenceWords(c.cadence)} · {c.members.length} member
+          {c.members.length === 1 ? '' : 's'} · payout {formatUsdCents(potUsd(c))}
         </Body>
         <Muted>
           Pay in{' '}

@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { Body, Button, Card, Chip, ErrorText, Field, H2, Muted, Row, Screen } from '@/components/ui'
+import { Body, Button, Card, ErrorText, Field, H2, Muted, Row, Screen } from '@/components/ui'
+import { CadencePicker, DateStepper } from '@/components/circle-form-fields'
+import { CadenceChoice, cadenceFromForm, checkFirstRound } from '@/lib/circle/form'
 import { ConnectCard } from '@/components/connect-card'
 import { colors } from '@/constants/theme'
 import { Avatar } from '@/components/avatar'
@@ -14,7 +16,7 @@ import { avatarForAddress } from '@/lib/avatars'
 import { pickContactName } from '@/services/contacts'
 import { expectScan } from '@/services/scan-bus'
 import { generateCircleId, validateCircle } from '@/lib/circle/invite'
-import { Cadence, Circle } from '@/lib/circle/types'
+import { Circle } from '@/lib/circle/types'
 import { isValidAddress, shortAddress } from '@/lib/address'
 import { tokensFor } from '@/lib/tokens'
 
@@ -36,7 +38,8 @@ export default function NewCircleScreen() {
   const { labels, refresh: refreshLabels } = useLabels()
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('20')
-  const [cadence, setCadence] = useState<Cadence>('weekly')
+  const [choice, setChoice] = useState<CadenceChoice>('weekly')
+  const [customDays, setCustomDays] = useState('')
   const [startDate, setStartDate] = useState(tomorrowIso())
   const [list, setList] = useState<Member[]>([])
   const [newAddr, setNewAddr] = useState('')
@@ -72,6 +75,11 @@ export default function NewCircleScreen() {
   }
 
   const create = async () => {
+    const cad = cadenceFromForm(choice, customDays)
+    if ('error' in cad) return setError(cad.error)
+    const dateErr = checkFirstRound(startDate)
+    if (dateErr) return setError(dateErr)
+    const cadence = cad.cadence
     const circle: Circle = {
       id: generateCircleId(),
       name: name.trim(),
@@ -113,19 +121,8 @@ export default function NewCircleScreen() {
           .join(', ')}{' '}
         on Solana at the live CoinGecko price when they pay.
       </Muted>
-      <View style={{ gap: 6 }}>
-        <Muted>How often</Muted>
-        <Row style={{ justifyContent: 'flex-start' }}>
-          <Chip label="Weekly" active={cadence === 'weekly'} onPress={() => setCadence('weekly')} />
-          <Chip label="Every 2 weeks" active={cadence === 'biweekly'} onPress={() => setCadence('biweekly')} />
-        </Row>
-      </View>
-      <Field
-        label="First round (YYYY-MM-DD, UTC)"
-        value={startDate}
-        onChangeText={setStartDate}
-        autoCapitalize="none"
-      />
+      <CadencePicker choice={choice} days={customDays} onChoice={setChoice} onDays={setCustomDays} />
+      <DateStepper label="First round" value={startDate} onChange={setStartDate} />
 
       <Card>
         <H2>Members and payout order</H2>

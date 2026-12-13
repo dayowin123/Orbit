@@ -1,7 +1,10 @@
-import { CADENCE_DAYS, Circle, TermSegment } from './types'
+import { cadenceDays, Circle, TermSegment } from './types'
 import { formatUsdCents } from '../pricing'
 
 const DAY_MS = 86_400_000
+
+/** Days in one round; an unreadable cadence counts as weekly so old data never crashes. */
+const periodDays = (c: unknown): number => cadenceDays(c) ?? 7
 
 export function parseStartDate(startDate: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate)
@@ -44,13 +47,13 @@ export function roundDueDate(
 ): Date {
   if (!Number.isInteger(round) || round < 1) throw new Error('Round must be a positive integer')
   const seg = segmentFor(circle, round)
-  return new Date(parseStartDate(seg.date) + (round - seg.from) * CADENCE_DAYS[seg.cadence] * DAY_MS)
+  return new Date(parseStartDate(seg.date) + (round - seg.from) * periodDays(seg.cadence) * DAY_MS)
 }
 
 /** When round `round` ends (the next round's due date, or one period after the last round). */
 function roundEnd(circle: Pick<Circle, 'startDate' | 'cadence'> & { schedule?: TermSegment[] }, round: number): number {
   const seg = segmentFor(circle, round)
-  return roundDueDate(circle, round).getTime() + CADENCE_DAYS[seg.cadence] * DAY_MS
+  return roundDueDate(circle, round).getTime() + periodDays(seg.cadence) * DAY_MS
 }
 
 export function recipientForRound(circle: Pick<Circle, 'members'>, round: number): string {

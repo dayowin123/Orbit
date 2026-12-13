@@ -1,4 +1,5 @@
 /** Rule-based voice/typed intent parser. No LLM, no network. */
+import type { Cadence } from './circle/types'
 export type Intent =
   | { type: 'wallet_worth' }
   | { type: 'price'; token: string }
@@ -9,7 +10,7 @@ export type Intent =
   | { type: 'unknown'; text: string }
   // Ask (AI) actions, round 13. Each one shows a confirm card before anything happens.
   | { type: 'navigate'; screen: string; circle?: string }
-  | { type: 'create_circle'; name: string; amountUsd: number; cadence: 'weekly' | 'biweekly' }
+  | { type: 'create_circle'; name: string; amountUsd: number; cadence: Cadence }
   | { type: 'move_to_teza8'; token: 'SOL' | 'USDC'; amount?: number }
   | { type: 'start_prediction'; circle?: string; asset?: 'btc' | 'sol'; duration?: string; guessUsd?: number }
   | { type: 'join_prediction'; circle?: string; guessUsd?: number }
