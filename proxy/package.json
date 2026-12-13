@@ -1,9 +1,9 @@
 {
-  "name": "orbit-coingecko-proxy",
+  "name": "teza8-coingecko-proxy",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Keeps the CoinGecko API key off the Orbit app. Allowlisted, cached, free to host.",
+  "description": "Keeps the CoinGecko API key off the Teza8 app. Allowlisted, cached, free to host.",
   "engines": {
     "node": ">=18"
   },

@@ -40,7 +40,7 @@ Built for the **CoinGecko x Superteam "Long Tail" hackathon, Seeker Mobile Apps 
 
 Tabs: **Home · Discover · Circles · Wallet · Ask · Settings**, plus **Convert**, **Profile**, **Prices**, **Coin** pages and **Token check** pages. The UI uses the bundled **Inter** font (SIL OFL) everywhere, so phones with a decorative system font still render it cleanly, one line-icon set, and tabular figures for prices.
 
-> **Formerly Orbit.** The app was renamed Teza8 (package `com.dayowin.teza8`, scheme `teza8://`). It still opens legacy `orbit://` links, and the on-chain memo prefixes (`orbit:v2`, `orbit:p1`), the Worker (`orbit-coingecko-proxy`) and its signed join text keep their original names so existing Circles, rounds and invites keep working.
+> **Legacy names.** Teza8 (package `com.dayowin.teza8`, scheme `teza8://`) still opens legacy `orbit://` links, and the on-chain memo prefixes (`orbit:v2`, `orbit:p1`), the Worker (`orbit-coingecko-proxy`) and its signed join text keep their original names so existing Circles, rounds and invites keep working.
 
 ---
 
@@ -120,14 +120,14 @@ Requirements: Node 20+ and a free [Expo account](https://expo.dev/signup). Windo
 
 ```bash
 npm install
-cp .env.example .env          # only EXPO_PUBLIC_ORBIT_PROXY_URL, no keys
+cp .env.example .env          # only EXPO_PUBLIC_TEZA8_PROXY_URL, no keys
 npm run check                 # typecheck + lint + jest + proxy tests
 ```
 
 ### `.env.example`
 
 ```
-EXPO_PUBLIC_ORBIT_PROXY_URL=https://orbit-coingecko-proxy.bromo981.workers.dev
+EXPO_PUBLIC_TEZA8_PROXY_URL=https://orbit-coingecko-proxy.bromo981.workers.dev
 # optional: your own mainnet RPC (defaults below are free and keyless)
 # EXPO_PUBLIC_SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
 # EXPO_PUBLIC_SOLANA_RPC_FALLBACK_URL=https://solana-rpc.publicnode.com
@@ -146,10 +146,9 @@ npm test                # node --test
 npm start               # http://localhost:8787/health
 ```
 
-Deploy for free, either way:
+Deploy for free on Cloudflare Workers:
 
 - **Cloudflare Workers:** `cd proxy && npx wrangler deploy`, then `npx wrangler secret put COINGECKO_API_KEY`. `wrangler.toml` already binds Workers AI (`[ai] binding = "AI"`) for the assistant and its voice; nothing else to set.
-- **Render (free plan):** New → Blueprint → pick this repo. `render.yaml` creates `orbit-proxy`; set `COINGECKO_API_KEY` in the dashboard.
 
 `COINGECKO_PLAN=demo` uses `https://api.coingecko.com/api/v3` with header `x-cg-demo-api-key`. `COINGECKO_PLAN=pro` uses `https://pro-api.coingecko.com/api/v3` with header `x-cg-pro-api-key`.
 

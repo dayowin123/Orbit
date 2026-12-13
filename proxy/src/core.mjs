@@ -1,5 +1,5 @@
 /**
- * Orbit CoinGecko proxy core. Runtime-agnostic (Cloudflare Workers + Node 18+).
+ * Teza8 CoinGecko proxy core. Runtime-agnostic (Cloudflare Workers + Node 18+).
  * - Holds the CoinGecko key server-side (env COINGECKO_API_KEY). The app never sees it.
  * - Only allowlisted endpoints and query params are forwarded.
  * - Responses are cached in memory for a short TTL to stay inside free-plan limits.
@@ -221,12 +221,12 @@ export async function handle(request, env, deps = {}) {
   const cacheKey = `${v.path}?${qs}`
   const hit = cache.get(cacheKey, now())
   if (hit)
-    return new Response(hit.body, { status: hit.status, headers: { ...hit.headers, ...CORS, 'x-orbit-cache': 'HIT' } })
+    return new Response(hit.body, { status: hit.status, headers: { ...hit.headers, ...CORS, 'x-teza8-cache': 'HIT' } })
   const up = upstreamFor(env)
   let res
   try {
     res = await doFetch(`${up.base}${v.path}${qs ? `?${qs}` : ''}`, {
-      headers: { accept: 'application/json', 'user-agent': 'orbit-proxy/1.0', ...up.headers },
+      headers: { accept: 'application/json', 'user-agent': 'teza8-proxy/1.0', ...up.headers },
     })
   } catch {
     return json(502, { error: 'Upstream unavailable' })
@@ -245,7 +245,7 @@ export async function handle(request, env, deps = {}) {
     )
   if (res.status === 401 || res.status === 403)
     return json(502, { error: 'Proxy is not authorised with CoinGecko (check COINGECKO_API_KEY / COINGECKO_PLAN)' })
-  return new Response(body, { status: res.status, headers: { ...headers, ...CORS, 'x-orbit-cache': 'MISS' } })
+  return new Response(body, { status: res.status, headers: { ...headers, ...CORS, 'x-teza8-cache': 'MISS' } })
 }
 
 const defaultCache = createCache()

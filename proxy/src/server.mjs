@@ -28,5 +28,5 @@ const server = http.createServer(async (req, res) => {
 })
 
 server.listen(port, () =>
-  console.log(`orbit proxy listening on :${port} (plan=${process.env.COINGECKO_PLAN || 'demo'})`),
+  console.log(`teza8 proxy listening on :${port} (plan=${process.env.COINGECKO_PLAN || 'demo'})`),
 )

@@ -32,9 +32,9 @@ describe('invite encode/decode', () => {
     expect(parseInviteUrl(url.replace('teza8://', 'orbit://'))).toEqual(c)
     expect(parseInviteUrl(url.replace('teza8://', 'orbit:///'))).toEqual(c)
     expect(parseInviteUrl(encodeInvite(c))).toEqual(c)
-    expect(parseInviteUrl(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/'))).toEqual(c)
-    expect(buildShareUrl(c, 'https://orbit-proxy.someone.workers.dev/')).toMatch(
-      /^https:\/\/orbit-proxy\.someone\.workers\.dev\/join\?v=2&d=/,
+    expect(parseInviteUrl(buildShareUrl(c, 'https://teza8-proxy.someone.workers.dev/'))).toEqual(c)
+    expect(buildShareUrl(c, 'https://teza8-proxy.someone.workers.dev/')).toMatch(
+      /^https:\/\/teza8-proxy\.someone\.workers\.dev\/join\?v=2&d=/,
     )
   })
 

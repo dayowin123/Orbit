@@ -80,7 +80,7 @@ async function call<T>(path: string, init?: { method: 'POST'; body: unknown }, t
       signal: ctl.signal,
     })
     const body = await res.json().catch(() => ({}))
-    // The deployed Worker still says "Orbit" in a few messages; show the app's name.
+    // Older Worker builds used the old app name in a few messages; show the app's name.
     if (!res.ok)
       throw new Error(String((body as any)?.error || `Circle sync error ${res.status}`).replace(/\bOrbit\b/g, 'Teza8'))
     return body as T

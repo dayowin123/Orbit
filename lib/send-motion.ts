@@ -15,8 +15,8 @@ export function easeInOut(x: number) {
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2
 }
 
-/** Orbit light position on a ring of radius r; phase 0..1 shifts it (Receive runs half a lap behind). */
-export function orbitPoint(clock: number, phase: number, r: number, lag: number) {
+/** Loop light position on a ring of radius r; phase 0..1 shifts it (Receive runs half a lap behind). */
+export function loopPoint(clock: number, phase: number, r: number, lag: number) {
   'worklet'
   const a = (((clock + phase) % 1) + 1) % 1
   const ang = a * Math.PI * 2 - Math.PI / 2 - lag

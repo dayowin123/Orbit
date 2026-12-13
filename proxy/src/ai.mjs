@@ -1,5 +1,5 @@
 /**
- * Orbit AI routes (Cloudflare Workers AI, free daily allocation). Runtime-agnostic: the AI
+ * Teza8 AI routes (Cloudflare Workers AI, free daily allocation). Runtime-agnostic: the AI
  * binding (env.AI) and the CoinGecko fetcher are injected, so tests run in plain Node.
  *
  *   POST /ai/chat  { messages: [{role:'user'|'assistant', content}], context: {...} }

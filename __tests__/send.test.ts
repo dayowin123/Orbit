@@ -18,7 +18,7 @@ import {
 } from '../lib/send'
 import { allocation, sharePct } from '../lib/allocation'
 import { qrRings, modulesPath, isFinder } from '../lib/qr-layout'
-import { receivePose, sendPose, orbitPoint } from '../lib/send-motion'
+import { receivePose, sendPose, loopPoint } from '../lib/send-motion'
 
 const ME = 'GGMNq7vYkR3dT9wXe2bLp4sAuH8cJm5nFZyQoV1tHzPk'
 const SOL_ADDR = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'
@@ -228,8 +228,8 @@ describe('send and receive icon poses', () => {
     expect(hold.top).toBeLessThan(0)
     expect(hold.r2cy).toBeGreaterThan(hold.top)
   })
-  it('orbit light stays on the ring', () => {
-    const o = orbitPoint(0.37, 0, 9, 0)
+  it('loop light stays on the ring', () => {
+    const o = loopPoint(0.37, 0, 9, 0)
     expect(Math.hypot(o.cx, o.cy)).toBeCloseTo(9)
   })
 })

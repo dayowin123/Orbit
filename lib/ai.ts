@@ -375,7 +375,7 @@ export function buildAssistantContext(i: ContextInput): Record<string, unknown> 
   const circleName = new Map(i.circles.map((c) => [c.id, c.name]))
   return {
     // The assistant's server prompt predates the rename; this tells the model what the app is called.
-    app: { name: APP_NAME, note: `This app is called ${APP_NAME} (formerly Orbit). Always call yourself ${APP_NAME}.` },
+    app: { name: APP_NAME, note: `This app is called ${APP_NAME}. Always call yourself ${APP_NAME}.` },
     user: {
       name: i.userName?.trim() || null,
       walletConnected: !!me,

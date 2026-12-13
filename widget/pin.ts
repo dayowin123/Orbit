@@ -1,3 +1,4 @@
+// Teza8
 import { requestPinWidget as pin } from 'react-native-android-widget'
 import { WIDGET_NAME } from './update'
 

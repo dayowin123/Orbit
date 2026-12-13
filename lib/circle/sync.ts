@@ -41,7 +41,7 @@ export type SyncEvent =
 
 /** Message the joining wallet signs. Must match proxy/src/circles.mjs joinMessage. */
 export function joinMessage(id: string, address: string, ts: number): string {
-  // Keep the "Orbit:" wording after the Teza8 rename: the deployed Worker verifies this exact signed text.
+  // Keep this exact wording: the deployed Worker verifies this exact signed text.
   return `Orbit: join Circle ${id} as ${address} at ${ts}`
 }
 

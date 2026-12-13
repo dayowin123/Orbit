@@ -18,19 +18,19 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg'
 import { colors, fonts } from '@/constants/theme'
 import { Text } from './ui'
-import { orbitPoint, receiveArrow, receivePose, sendArrow, sendPose } from '@/lib/send-motion'
+import { loopPoint, receiveArrow, receivePose, sendArrow, sendPose } from '@/lib/send-motion'
 
 const ACircle = Animated.createAnimatedComponent(Circle)
 const APath = Animated.createAnimatedComponent(Path)
 
 /** One lap of the small light round each button's ring. */
-export const ORBIT_LAP_MS = 2000
+export const LOOP_LAP_MS = 2000
 export const SEND_FX_MS = 900
 export const RECEIVE_FX_MS = 1250
 const VIOLET = '#8F7BFF'
 
-/** Loops the orbit clock while `running`; rests otherwise. */
-function useOrbitClock(running: boolean) {
+/** Loops the light clock while `running`; rests otherwise. */
+function useLoopClock(running: boolean) {
   const clock = useSharedValue(0)
   useEffect(() => {
     if (!running) {
@@ -38,7 +38,7 @@ function useOrbitClock(running: boolean) {
       return
     }
     clock.set(0)
-    clock.set(withRepeat(withTiming(1, { duration: ORBIT_LAP_MS, easing: Easing.linear }), -1, false))
+    clock.set(withRepeat(withTiming(1, { duration: LOOP_LAP_MS, easing: Easing.linear }), -1, false))
     return () => cancelAnimation(clock)
   }, [running, clock])
   return clock
@@ -56,8 +56,8 @@ function useFx(trigger: number, ms: number, enabled: boolean) {
   return p
 }
 
-/** Send's orbit light, riding the ring as it bumps. */
-function SendOrbit({
+/** Send's loop light, riding the ring as it bumps. */
+function SendLoop({
   clock,
   show,
   p,
@@ -69,11 +69,11 @@ function SendOrbit({
   color: string
 }) {
   const head = useAnimatedProps(() => {
-    const o = orbitPoint(clock.value, 0, 9 * sendPose(p.value).ring, 0)
+    const o = loopPoint(clock.value, 0, 9 * sendPose(p.value).ring, 0)
     return { cx: o.cx, cy: o.cy, opacity: 0.9 * o.vis * show.value }
   })
   const tail = useAnimatedProps(() => {
-    const o = orbitPoint(clock.value, 0, 9 * sendPose(p.value).ring, 0.35)
+    const o = loopPoint(clock.value, 0, 9 * sendPose(p.value).ring, 0.35)
     return { cx: o.cx, cy: o.cy, opacity: 0.35 * o.vis * show.value }
   })
   return (
@@ -99,7 +99,7 @@ function TrailRing({ k, p, color }: { k: number; p: SharedValue<number>; color: 
   return <ACircle animatedProps={props} r={3.6 - k * 0.8} fill="none" stroke={color} strokeWidth={1.2} />
 }
 
-/** Send icon: arrow in a ring with a light orbiting it; `trigger` plays the launch. */
+/** Send icon: arrow in a ring with a light circling it; `trigger` plays the launch. */
 export function SendGlyph({
   size = 22,
   color = '#FFFFFF',
@@ -115,7 +115,7 @@ export function SendGlyph({
 }) {
   const reduced = useReducedMotion()
   const live = running && !reduced
-  const clock = useOrbitClock(live)
+  const clock = useLoopClock(live)
   const p = useFx(trigger, SEND_FX_MS, !reduced)
   const show = useSharedValue(live ? 1 : 0)
   useEffect(() => {
@@ -129,7 +129,7 @@ export function SendGlyph({
   return (
     <Svg width={size} height={size} viewBox="-12 -12 24 24" style={{ overflow: 'visible' }}>
       <ACircle animatedProps={ring} cx={0} cy={0} fill="none" stroke={ringColor} strokeWidth={1.6} />
-      <SendOrbit clock={clock} show={show} p={p} color={color} />
+      <SendLoop clock={clock} show={show} p={p} color={color} />
       {[1, 2, 3].map((k) => (
         <TrailRing key={k} k={k} p={p} color={color} />
       ))}
@@ -161,7 +161,7 @@ export function ReceiveGlyph({
 }) {
   const reduced = useReducedMotion()
   const live = running && !reduced
-  const clock = useOrbitClock(live)
+  const clock = useLoopClock(live)
   const p = useFx(trigger, RECEIVE_FX_MS, !reduced)
   const show = useSharedValue(live ? 1 : 0)
   useEffect(() => {
@@ -183,7 +183,7 @@ export function ReceiveGlyph({
     <Svg width={size} height={size} viewBox="-12 -12 24 24" style={{ overflow: 'visible' }}>
       <ACircle animatedProps={top} cx={0} fill="none" stroke={ringColor} strokeWidth={1.6} />
       <ACircle animatedProps={link} cx={0} fill="none" stroke={VIOLET} strokeWidth={1.7} />
-      <ReceiveOrbit clock={clock} show={show} p={p} color={color} />
+      <ReceiveLoop clock={clock} show={show} p={p} color={color} />
       <APath
         animatedProps={arrow}
         fill="none"
@@ -196,8 +196,8 @@ export function ReceiveGlyph({
   )
 }
 
-/** Receive's orbit light: half a lap behind Send, hidden while the 8 forms. */
-function ReceiveOrbit({
+/** Receive's loop light: half a lap behind Send, hidden while the 8 forms. */
+function ReceiveLoop({
   clock,
   show,
   p,
@@ -209,11 +209,11 @@ function ReceiveOrbit({
   color: string
 }) {
   const head = useAnimatedProps(() => {
-    const o = orbitPoint(clock.value, 0.5, 9, 0)
+    const o = loopPoint(clock.value, 0.5, 9, 0)
     return { cx: o.cx, cy: o.cy, opacity: p.value >= 1 ? 0.9 * o.vis * show.value : 0 }
   })
   const tail = useAnimatedProps(() => {
-    const o = orbitPoint(clock.value, 0.5, 9, 0.35)
+    const o = loopPoint(clock.value, 0.5, 9, 0.35)
     return { cx: o.cx, cy: o.cy, opacity: p.value >= 1 ? 0.35 * o.vis * show.value : 0 }
   })
   return (

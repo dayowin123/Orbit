@@ -1,7 +1,7 @@
 /**
- * Orbit prediction rounds: friends in a Circle stake USDC on where SOL or BTC will be at a set time.
+ * Teza8 prediction rounds: friends in a Circle stake USDC on where SOL or BTC will be at a set time.
  * The closest guess takes the whole pot. No database: every round and stake is a memo'd USDC transfer
- * to the Orbit escrow wallet, so the chain is the ledger. A cron on this Worker reads the escrow's
+ * to the Teza8 escrow wallet, so the chain is the ledger. A cron on this Worker reads the escrow's
  * history, prices each finished round with CoinGecko, and pays the winner from the escrow.
  *
  * Memos (one line each, readable on any explorer):

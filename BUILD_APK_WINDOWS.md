@@ -25,10 +25,10 @@ You should see something like `v22.x.x`. If you see an error, restart the PC and
 
 ## Step 4. Go to the Teza8 folder
 
-Unzip `orbit.zip` into your **Documents** folder, so you have `Documents\orbit`. Then:
+Unzip `teza8.zip` into your **Documents** folder, so you have `Documents\teza8`. Then:
 
 ```powershell
-cd $HOME\Documents\orbit
+cd $HOME\Documents\teza8
 ```
 
 ## Step 5. Install the app's parts (takes a few minutes)
@@ -86,7 +86,7 @@ You can also open **https://expo.dev** → your project → **Builds** at any ti
 Prices come from a small proxy server (it keeps the CoinGecko key secret). If you deployed your own (see README → _Run the proxy_), either:
 
 - type its address in the app: **Settings → Price proxy → Save**, or
-- before Step 8, open `eas.json` in Notepad and change `EXPO_PUBLIC_ORBIT_PROXY_URL` to your address.
+- before Step 8, open `eas.json` in Notepad and change `EXPO_PUBLIC_TEZA8_PROXY_URL` to your address.
 
 ## If something goes wrong
 
@@ -100,9 +100,9 @@ Prices come from a small proxy server (it keeps the CoinGecko key secret). If yo
 
 ---
 
-## Moving from Orbit to Teza8 (one time)
+## Moving from the old app to Teza8 (one time)
 
-The app was renamed Teza8 with a new Android package (`com.dayowin.teza8`), so it installs **next to** the old Orbit app instead of updating it.
+The app was renamed Teza8 with a new Android package (`com.dayowin.teza8`), so it installs **next to** the old app instead of updating it.
 
 1. In the repo folder, link the new name to a fresh Expo project (answer the prompts to create `@bromo981/teza8`):
 
@@ -112,4 +112,4 @@ The app was renamed Teza8 with a new Android package (`com.dayowin.teza8`), so i
 
 2. Build as usual (Step 8). EAS asks to generate a new Android Keystore for the new package: answer `y`.
 3. Install the new APK, open Teza8 and connect your wallet again (Phantom treats it as a new app).
-4. Uninstall the old Orbit app when you are happy with Teza8. Circles, rounds and invites keep working: they live on chain and in the Circle hub, and Teza8 still opens old `orbit://` invite links.
+4. Uninstall the old app when you are happy with Teza8. Circles, rounds and invites keep working: they live on chain and in the Circle hub, and Teza8 still opens old `orbit://` invite links.

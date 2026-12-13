@@ -266,7 +266,7 @@ export async function join(store, body, nowMs = Date.now()) {
     return { status: 401, body: { error: 'Wallet signature did not match' } }
   const key = `c:${id}`
   const rec = await store.get(key)
-  if (!rec) return { status: 404, body: { error: 'The host has not shared this Circle yet. Ask them to open Orbit.' } }
+  if (!rec) return { status: 404, body: { error: 'The host has not shared this Circle yet. Ask them to open Teza8.' } }
   if (!rec.circle.members.includes(address)) {
     if (rec.circle.members.length >= MAX_MEMBERS) return { status: 409, body: { error: 'This Circle is full' } }
     rec.circle.members.push(address)

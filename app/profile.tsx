@@ -387,19 +387,19 @@ function Watermark() {
   const reduced = useReducedMotion()
   const focused = useIsFocused()
   const draw = useEntrance(250, 1300)
-  const orbit = useSharedValue(0)
+  const spin = useSharedValue(0)
   const show = useSharedValue(0)
   useEffect(() => {
     if (reduced || !focused) {
-      cancelAnimation(orbit)
+      cancelAnimation(spin)
       show.set(0)
       return
     }
-    orbit.set(0)
+    spin.set(0)
     show.set(withDelay(1550, withTiming(1, { duration: 400 })))
-    orbit.set(withDelay(1550, withRepeat(withTiming(1, { duration: 7000, easing: Easing.linear }), -1, false)))
-    return () => cancelAnimation(orbit)
-  }, [reduced, focused, orbit, show])
+    spin.set(withDelay(1550, withRepeat(withTiming(1, { duration: 7000, easing: Easing.linear }), -1, false)))
+    return () => cancelAnimation(spin)
+  }, [reduced, focused, spin, show])
   const top = useAnimatedProps(() => ({ strokeDashoffset: WM_LEN[0] * (1 - draw.value) }))
   const bottom = useAnimatedProps(() => ({ strokeDashoffset: WM_LEN[1] * (1 - draw.value) }))
   return (
@@ -422,7 +422,7 @@ function Watermark() {
           strokeDasharray={`${WM_LEN[1]} ${WM_LEN[1]}`}
         />
         {[0, 1, 2, 3, 4, 5].map((k) => (
-          <OrbitDot key={k} k={k} orbit={orbit} show={show} />
+          <SpinDot key={k} k={k} spin={spin} show={show} />
         ))}
       </Svg>
     </View>
@@ -433,9 +433,9 @@ function ringPath(cx: number, cy: number, r: number) {
   return `M${cx} ${cy - r} a${r} ${r} 0 1 1 0 ${2 * r} a${r} ${r} 0 1 1 0 ${-2 * r}`
 }
 
-function OrbitDot({ k, orbit, show }: { k: number; orbit: SharedValue<number>; show: SharedValue<number> }) {
+function SpinDot({ k, spin, show }: { k: number; spin: SharedValue<number>; show: SharedValue<number> }) {
   const props = useAnimatedProps(() => {
-    const ang = (orbit.value - k * 0.012) * Math.PI * 2 - Math.PI / 2
+    const ang = (spin.value - k * 0.012) * Math.PI * 2 - Math.PI / 2
     return {
       cx: WM.top.cx + WM.top.r * Math.cos(ang),
       cy: WM.top.cy + WM.top.r * Math.sin(ang),

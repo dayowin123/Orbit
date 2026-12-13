@@ -1,4 +1,4 @@
-# Payment tokens: verification record
+# Teza8 payment tokens: verification record
 
 Teza8 Circles are set in **US dollars**. A member pays their dollar share in any token the registry (`lib/tokens.ts`) allows on the Circle's network, converted at the live CoinGecko USD price.
 

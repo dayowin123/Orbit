@@ -55,9 +55,9 @@ export const KNOWN_MINT_IDS: Record<string, { id: string; symbol: string }> = {
   DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: { id: 'bonk', symbol: 'BONK' },
 }
 
-/** Default proxy URL. Override in Settings or with EXPO_PUBLIC_ORBIT_PROXY_URL at build time. */
+/** Default proxy URL. Override in Settings or with EXPO_PUBLIC_TEZA8_PROXY_URL at build time. */
 export const DEFAULT_PROXY_URL =
-  process.env.EXPO_PUBLIC_ORBIT_PROXY_URL || 'https://orbit-coingecko-proxy.bromo981.workers.dev'
+  process.env.EXPO_PUBLIC_TEZA8_PROXY_URL || 'https://orbit-coingecko-proxy.bromo981.workers.dev'
 
 /**
  * Mobile Wallet Adapter identity origin: the Teza8 Worker, which serves the app icon and the

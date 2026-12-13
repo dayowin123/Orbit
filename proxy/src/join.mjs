@@ -1,6 +1,6 @@
 // GET /join?v=2&d=<invite>: a small web page for Circle invites. Chat apps only make https links
-// clickable, so Orbit shares this link; the page opens the orbit:// deep link in the app, and
-// offers the APK when Orbit is not installed.
+// clickable, so Teza8 shares this link; the page opens the legacy orbit:// deep link (Teza8 still registers it), and
+// offers the APK when Teza8 is not installed.
 
 const APP_PACKAGE = 'com.dayowin.teza8'
 export const DOWNLOAD_URL = 'https://github.com/dayowin123/Teza8/releases/latest'
@@ -47,7 +47,7 @@ export function handleJoin(url) {
   const intent =
     `intent://join?v=${v}&d=${d}#Intent;scheme=orbit;package=${APP_PACKAGE};` +
     `S.browser_fallback_url=${encodeURIComponent(DOWNLOAD_URL)};end`
-  const title = info?.name ? `Join "${info.name}" on Orbit` : 'Join a Circle on Orbit'
+  const title = info?.name ? `Join "${info.name}" on Teza8` : 'Join a Circle on Teza8'
   const detail = info
     ? [
         info.amount != null ? `$${info.amount} share` : '',
@@ -61,7 +61,7 @@ export function handleJoin(url) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="A savings Circle on Solana. Tap to open it in Orbit.">
+<meta property="og:description" content="A savings Circle on Solana. Tap to open it in Teza8.">
 <meta property="og:image" content="https://github.com/dayowin123/Teza8/raw/main/assets/images/icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
@@ -74,8 +74,8 @@ small{display:block;margin-top:18px;color:#6B717C;font-size:12px}
 </style></head><body><div class="card">
 <img src="https://github.com/dayowin123/Teza8/raw/main/assets/images/icon.png" alt="Teza8">
 <h1>${esc(title)}</h1><p>${esc(detail || 'You were invited to a savings Circle.')}</p>
-<a class="btn primary" id="open" href="${esc(intent)}">Open in Orbit</a>
-<a class="btn secondary" href="${esc(DOWNLOAD_URL)}">Get Orbit for Android</a>
+<a class="btn primary" id="open" href="${esc(intent)}">Open in Teza8</a>
+<a class="btn secondary" href="${esc(DOWNLOAD_URL)}">Get Teza8 for Android</a>
 <small>Price data by CoinGecko</small>
 </div><script>
 var ua=navigator.userAgent||'';if(/Android/i.test(ua)){location.href=${JSON.stringify(intent)}}

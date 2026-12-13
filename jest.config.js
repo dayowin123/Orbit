@@ -1,3 +1,4 @@
+// Teza8
 /** Unit tests cover the pure logic in lib/ (no native modules, no network). */
 module.exports = {
   testEnvironment: 'node',

@@ -46,7 +46,7 @@ test('allowlist rejects unknown endpoints and params', () => {
   assert.equal(validateRequest('/api/v3/onchain/networks/solana/tokens/../../x', new URLSearchParams()).status, 403)
 })
 
-test('allowlist accepts the endpoints Orbit uses', () => {
+test('allowlist accepts the endpoints Teza8 uses', () => {
   for (const p of [
     '/api/v3/ping',
     '/api/v3/simple/price?ids=solana,seeker&vs_currencies=usd',
@@ -68,11 +68,11 @@ test('forwards with key header and caches 200s', async () => {
   const env = { COINGECKO_API_KEY: 'secret', COINGECKO_PLAN: 'demo' }
   const r1 = await handle(req('/api/v3/simple/price?vs_currencies=usd&ids=solana'), env, { fetch: f, cache })
   assert.equal(r1.status, 200)
-  assert.equal(r1.headers.get('x-orbit-cache'), 'MISS')
+  assert.equal(r1.headers.get('x-teza8-cache'), 'MISS')
   assert.equal(f.calls[0].url, 'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd')
   assert.equal(f.calls[0].headers['x-cg-demo-api-key'], 'secret')
   const r2 = await handle(req('/api/v3/simple/price?ids=solana&vs_currencies=usd'), env, { fetch: f, cache })
-  assert.equal(r2.headers.get('x-orbit-cache'), 'HIT')
+  assert.equal(r2.headers.get('x-teza8-cache'), 'HIT')
   assert.equal(f.calls.length, 1)
   assert.deepEqual(await r2.json(), { solana: { usd: 200 } })
   assert.equal(r2.headers.get('access-control-allow-origin'), '*')
