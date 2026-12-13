@@ -298,9 +298,25 @@ describe('Ask: context and chips', () => {
       ],
       now,
     })
-    expect(chips[0]).toEqual({ label: 'You owe Demo2 $0.10', prompt: 'Pay my Demo share' })
-    expect(chips.some((x) => x.label === 'Join BTC prediction')).toBe(true)
+    expect(chips[0]).toMatchObject({ label: 'You owe Demo2 $0.10', prompt: 'Pay my Demo share' })
+    // At most one personal chip (round 13 fix): the open prediction shows once the share was just asked.
+    expect(chips.filter((x) => x.group === 'personal').length).toBe(1)
     expect(chips.length).toBeLessThanOrEqual(4)
+    const next = suggestionChips({
+      me: A,
+      circles: [c],
+      names: { [B]: 'Demo2' },
+      predictions: [
+        round({
+          circleId: c.id,
+          lock: Math.floor(now.getTime() / 1000) + 100,
+          entries: [{ player: C, guess: 1, stake: 0.05, stakeUsdc: 0, signature: 's9' }],
+        }),
+      ],
+      recent: ['Pay my Demo share'],
+      now,
+    })
+    expect(next.some((x) => x.label === 'Join BTC prediction')).toBe(true)
     const paid = suggestionChips({
       me: A,
       circles: [c],

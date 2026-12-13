@@ -17,6 +17,7 @@ import {
 import type { CirclePayment } from './chain/payments'
 import { durationLabel, entryOpen, PRED_DURATIONS, type PredRound, resultView, roundCoin, roundPot } from './predict'
 import { tokensFor } from './tokens'
+import { isRoundPaid, type PaidMark } from './circle/paid-marks'
 import { APP_NAME } from './config'
 
 export interface ChatMessage {
@@ -80,7 +81,8 @@ export const ASK_SCREENS: Record<string, string> = {
   circles: '/circles',
   circle: '/circles',
   new_circle: '/circle/new',
-  wallet: '/wallet',
+  // There is no /wallet route: the wallet lives on Home (round 13 sent people to an unmatched route).
+  wallet: '/',
   ask: '/voice',
   settings: '/settings',
   profile: '/profile',
@@ -92,6 +94,52 @@ export const ASK_SCREENS: Record<string, string> = {
   topup: '/topup',
   scan: '/scan',
   wallet_backup: '/wallet-backup',
+}
+
+/** Screens that are tabs: opened by switching tab (never by pushing a path that might not match). */
+export const ASK_TABS: Record<string, string> = {
+  home: 'index',
+  wallet: 'index',
+  discover: 'discover',
+  circles: 'circles',
+  circle: 'circles',
+  ask: 'voice',
+  settings: 'settings',
+}
+
+/** Button label for an "Open ..." card. */
+export const ASK_SCREEN_LABELS: Record<string, string> = {
+  home: 'Home',
+  discover: 'Discover',
+  circles: 'Circles',
+  circle: 'Circle',
+  new_circle: 'New Circle',
+  wallet: 'Wallet',
+  ask: 'Ask',
+  settings: 'Settings',
+  profile: 'Profile',
+  convert: 'Convert',
+  prices: 'Prices',
+  activity: 'Activity',
+  receive: 'Receive',
+  send: 'Send',
+  topup: 'Top up',
+  scan: 'Scan',
+  wallet_backup: 'Wallet backup',
+}
+
+/** Only these routes can be opened from Ask. A Circle page is /circle/<id>. */
+export function isSafeAskRoute(path: string): boolean {
+  if (!path || typeof path !== 'string') return false
+  if (/^\/circle\/[A-Za-z0-9_-]{4,40}(\?[A-Za-z0-9=&_-]*)?$/.test(path)) return true
+  return Object.values(ASK_SCREENS).includes(path) && path !== '/'
+}
+
+/** Where an "Open ..." card goes: a tab to switch to, or a whitelisted stack route. */
+export function askTarget(screen: string): { tab: string } | { path: string } | null {
+  if (ASK_TABS[screen]) return { tab: ASK_TABS[screen] }
+  const path = ASK_SCREENS[screen]
+  return path && isSafeAskRoute(path) ? { path } : null
 }
 
 const goodNum = (v: unknown, max = 1e9): number | null => {
@@ -524,17 +572,75 @@ export function lastAssistantReply(history: ChatMessage[]): string | null {
 
 // ---------- suggestion chips (round 13) ----------
 
+const usd2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
 export interface Suggestion {
   label: string
   prompt: string
+  /** personal (from the user's data), market, seeker, or action (something Ask can do). */
+  group?: 'personal' | 'market' | 'seeker' | 'action'
+  /** Lined up straight away as a confirm card (no AI round trip). */
+  intent?: Intent
+  /** Answered straight away with this text (no AI round trip). */
+  reply?: string
 }
 
-const usd2 = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export const MARKET_CHIPS: Suggestion[] = [
+  { label: 'Top gainers today', prompt: 'Top gainers today', group: 'market' },
+  { label: 'How is SOL doing this week?', prompt: 'How is SOL doing this week?', group: 'market' },
+  { label: "What's trending on CoinGecko?", prompt: "What's trending on CoinGecko?", group: 'market' },
+  { label: 'BTC vs ETH today', prompt: 'BTC vs ETH today', group: 'market' },
+  { label: 'Biggest losers today', prompt: 'Biggest losers today', group: 'market' },
+  { label: 'How did BTC do this month?', prompt: 'How did BTC do this month?', group: 'market' },
+]
+
+export const SEEKER_CHIPS: Suggestion[] = [
+  { label: "What's SKR trading at?", prompt: "What's SKR trading at?", group: 'seeker' },
+  { label: 'What is the Seeker phone?', prompt: 'What is the Seeker phone?', group: 'seeker' },
+  { label: 'How is SKR doing this week?', prompt: 'How is SKR doing this week?', group: 'seeker' },
+]
+
+export const ACTION_CHIPS: Suggestion[] = [
+  {
+    label: 'Create a Circle',
+    prompt: 'Create a Circle',
+    group: 'action',
+    reply: 'Sure. Give it a name and a dollar share, like: create a Circle called Family at $20 a week.',
+  },
+  {
+    label: 'Start a 5 min BTC prediction',
+    prompt: 'Start a 5 minute BTC prediction',
+    group: 'action',
+    intent: { type: 'start_prediction', asset: 'btc', duration: '5m' },
+  },
+  {
+    label: 'Move SOL to my Teza8 wallet',
+    prompt: 'Move SOL to my Teza8 wallet',
+    group: 'action',
+    intent: { type: 'move_to_teza8', token: 'SOL' },
+  },
+  {
+    label: 'Send money to a friend',
+    prompt: 'Send money to a friend',
+    group: 'action',
+    reply: 'Who to, and how much? For example: send 5 USDC to Sam.',
+  },
+]
+
+const pickFrom = (pool: Suggestion[], turn: number, skip: Set<string>, n = 1): Suggestion[] => {
+  const out: Suggestion[] = []
+  for (let k = 0; k < pool.length && out.length < n; k++) {
+    const s = pool[(turn + k) % pool.length]
+    if (!skip.has(s.prompt) && !skip.has(s.label)) out.push(s)
+  }
+  return out
+}
 
 /**
- * Up to 4 tappable chips above Ask's input, from what the user has going on: a share they owe
- * ("You owe Demo2 $0.10"), an open prediction they have not joined, a payout coming up, then
- * general starters. Pure.
+ * The chips above Ask's input: a mix that rotates every turn. At most one personal chip from real
+ * data (a share the user owes, an open prediction to join, a payout coming up), then a market
+ * question, a Seeker question and something Ask can do. The chip just asked is never shown
+ * again straight away. Pure.
  */
 export function suggestionChips(i: {
   me: string | null
@@ -543,10 +649,18 @@ export function suggestionChips(i: {
   names?: Record<string, string>
   predictions?: PredRound[]
   now?: Date
+  /** How many questions the user has asked (rotates the mix). */
+  turn?: number
+  /** Prompts or labels asked recently: hidden this time. */
+  recent?: string[]
+  /** Shares signed moments ago on this phone (so "You owe" goes away at once, like Home's Pay row). */
+  paidMarks?: readonly PaidMark[]
 }): Suggestion[] {
   const now = i.now ?? new Date()
   const nowS = Math.floor(now.getTime() / 1000)
-  const out: Suggestion[] = []
+  const turn = Math.max(0, i.turn ?? 0)
+  const skip = new Set(i.recent ?? [])
+  const personal: Suggestion[] = []
   const me = i.me
   const nameOf = (a: string) => i.names?.[a] ?? short(a)
   if (me) {
@@ -557,38 +671,52 @@ export function suggestionChips(i: {
         if (info.stage === 'completed' || c.members.length < 2) continue
         const share = amountForRound(c, info.round)
         if (!(share > 0) || info.recipient === me || !payersForRound(c, info.round).includes(me)) continue
-        const paid = (i.payments?.[c.id] ?? []).some((p) => p.round === info.round && p.payer === me)
-        if (paid) continue
-        out.push({ label: `You owe ${nameOf(info.recipient)} ${usd2(share)}`, prompt: `Pay my ${c.name} share` })
+        if (isRoundPaid(c.id, info.round, me, i.payments?.[c.id], i.paidMarks ?? [], now.getTime())) continue
+        personal.push({
+          label: `You owe ${nameOf(info.recipient)} ${usd2(share)}`,
+          prompt: `Pay my ${c.name} share`,
+          group: 'personal',
+          intent: { type: 'pay_circle', circle: c.name },
+        })
       } catch {}
     }
     const names = new Map(i.circles.map((c) => [c.id, c.name]))
     for (const r of i.predictions ?? []) {
       if (r.status !== 'open' || !entryOpen(r.lock, nowS) || r.entries.some((e) => e.player === me)) continue
       const asset = r.asset.toUpperCase()
-      out.push({
+      personal.push({
         label: `Join ${asset} prediction`,
         prompt: `Join the ${asset} prediction in ${names.get(r.circleId) ?? 'my Circle'}`,
+        group: 'personal',
+        intent: names.get(r.circleId)
+          ? { type: 'join_prediction', circle: names.get(r.circleId)! }
+          : { type: 'join_prediction' },
       })
     }
     const payout = nextPayout(i.circles, me, now)
     if (payout && payout.amountUsd > 0)
-      out.push({ label: 'When do I get paid?', prompt: 'When is my next Circle payout?' })
+      personal.push({ label: 'When is my next payout?', prompt: 'When is my next Circle payout?', group: 'personal' })
+    if (i.circles.some((c) => c.members.includes(me) && c.members.length >= 2))
+      personal.push({
+        label: 'Who is behind on payments?',
+        prompt: 'Who is behind on payments in my Circles?',
+        group: 'personal',
+      })
+    personal.push({ label: "What's my wallet worth?", prompt: "What's my wallet worth?", group: 'personal' })
   }
-  const starters: Suggestion[] = me
-    ? [
-        { label: "What's my wallet worth?", prompt: "What's my wallet worth?" },
-        { label: 'Start a 5 min BTC prediction', prompt: 'Start a 5 minute BTC prediction in my Circle' },
-        { label: 'Who is behind on payments?', prompt: 'Who is behind on payments in my Circles?' },
-        { label: 'Tell me something fun', prompt: 'Tell me a fun fact' },
-      ]
-    : [
-        { label: 'Price of SOL', prompt: 'What is the price of SOL?' },
-        { label: 'How do Circles work?', prompt: 'How do Circles work?' },
-        { label: 'Tell me something fun', prompt: 'Tell me a fun fact' },
-      ]
-  for (const s of starters) if (out.length < 4 && !out.some((x) => x.label === s.label)) out.push(s)
-  return out.slice(0, 4)
+  // Owed shares and open predictions come first; the general personal questions rotate.
+  const urgent = personal.filter((p) => p.label.startsWith('You owe') || p.label.startsWith('Join '))
+  const general = personal.filter((p) => !urgent.includes(p))
+  const mine =
+    urgent.find((p) => !skip.has(p.prompt)) ?? (turn % 2 === 0 ? pickFrom(general, turn >> 1, skip)[0] : undefined)
+  const out: Suggestion[] = []
+  if (mine) out.push(mine)
+  out.push(...pickFrom(MARKET_CHIPS, turn, skip))
+  out.push(...pickFrom(SEEKER_CHIPS, turn, skip))
+  out.push(...pickFrom(ACTION_CHIPS, turn, skip))
+  if (out.length < 3) out.push(...pickFrom(MARKET_CHIPS, turn + 3, new Set([...skip, ...out.map((o) => o.prompt)])))
+  const seen = new Set<string>()
+  return out.filter((s) => (seen.has(s.label) ? false : (seen.add(s.label), true))).slice(0, 4)
 }
 
 /** One line for an action's confirm card, e.g. "Create Circle Family: $20.00 a week". */

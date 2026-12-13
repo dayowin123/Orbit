@@ -240,6 +240,17 @@ export class CoinGeckoDiscovery extends CoinGeckoClient {
     })
   }
 
+  /** /coins/markets top 100 by market cap with 24h change (Ask: top gainers and losers today). */
+  categoryMarketsTop(perPage = 100): Promise<CoinMarket[]> {
+    return this.raw<CoinMarket[]>('/coins/markets', {
+      vs_currency: 'usd',
+      order: 'market_cap_desc',
+      per_page: String(perPage),
+      page: '1',
+      price_change_percentage: '24h',
+    })
+  }
+
   /** /coins/markets for one coin: price, 24h high/low, market cap, rank, 7d change (coin page). */
   async coinMarket(id: string): Promise<CoinMarket | null> {
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error('Invalid coin id')

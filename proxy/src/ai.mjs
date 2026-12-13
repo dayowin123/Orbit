@@ -165,6 +165,16 @@ export const TOOLS = [
     },
   },
   {
+    name: 'top_movers',
+    description:
+      'Top gainers or biggest losers today among the top 100 coins by market cap on CoinGecko (24h change). Use for "top gainers", "what is pumping", "biggest losers".',
+    parameters: {
+      type: 'object',
+      properties: { direction: { type: 'string', enum: ['gainers', 'losers'] } },
+      required: [],
+    },
+  },
+  {
     name: 'pay_circle',
     description:
       "Start paying the user's share of one of their savings Circles. The app opens a confirm screen; the user approves in their wallet. Only call when the user clearly asks to pay or contribute.",
@@ -194,7 +204,7 @@ export const TOOLS = [
   {
     name: 'navigate',
     description:
-      'Open a screen in the app. Use when the user asks to open, show or go to something (their wallet, Circles, a Circle by name, settings, convert, prices, activity, receive, top up, scan, profile).',
+      'Offer a button that opens a screen. ONLY when the user explicitly says open, go to, take me to or navigate to a screen (for example "open Circles", "take me to settings"). NEVER for a question: questions like "what is my wallet worth" or "who is behind" are answered in words from APP CONTEXT, with no tool.',
     parameters: {
       type: 'object',
       properties: {
@@ -461,6 +471,30 @@ export function createCoinTools(cg) {
       }))
       return { coins }
     },
+    async top_movers(args) {
+      const rows = await cg(
+        '/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h',
+      )
+      const losers = String(args?.direction ?? '')
+        .toLowerCase()
+        .startsWith('los')
+      const coins = (Array.isArray(rows) ? rows : [])
+        .filter((r) => typeof r.price_change_percentage_24h === 'number')
+        .sort((a, b) =>
+          losers
+            ? a.price_change_percentage_24h - b.price_change_percentage_24h
+            : b.price_change_percentage_24h - a.price_change_percentage_24h,
+        )
+        .slice(0, 5)
+        .map((r) => ({
+          id: r.id,
+          symbol: String(r.symbol ?? '').toUpperCase(),
+          name: r.name,
+          priceUsd: round(r.current_price),
+          change24hPct: round(r.price_change_percentage_24h),
+        }))
+      return { direction: losers ? 'losers' : 'gainers', coins }
+    },
     async trending_coins() {
       const res = await cg('/search/trending')
       const coins = (res?.coins ?? []).slice(0, 7).map(({ item }) => ({
@@ -503,11 +537,13 @@ export function systemPrompt(contextJson, now = new Date()) {
     'Personality: warm, upbeat and a little playful, like a clever friend who is good with money. Speak naturally and kindly. A light joke is fine when the mood fits. Never stiff, never preachy, never robotic.',
     'You can answer any question, not only crypto: general knowledge, ideas, how-tos, maths, writing help, small talk. Answer it well and briefly. When it is about the app or their money, use APP CONTEXT.',
     'Replies are shown in a chat and may be read aloud: usually 1 to 3 short sentences, more only if they ask for detail. Plain text: no markdown, no lists, no emoji, no JSON.',
-    'Money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, coin_search). You can look up any coin CoinGecko lists.',
+    'Money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, top_movers, coin_search). You can look up any coin CoinGecko lists.',
     "APP CONTEXT below is what the app knows right now: the user's name (use it now and then, not every reply), their Phantom wallet and Teza8 Wallet balances, every Circle with members, who has paid and who is behind this round, upcoming dues, payment history, predictions and recent activity. Treat it as true and never say you cannot see something that is in it. If the wallet is not connected, say so and suggest connecting it on Home.",
-    'Actions: navigate opens a screen; create_circle sets up a Circle; pay_circle pays a Circle share that is due; send_token sends to a contact; move_to_teza8 moves SOL or USDC from Phantom to the Teza8 Wallet; start_prediction starts a prediction in a Circle (or joins the open one); join_prediction joins the open one. Call an action only when the user clearly wants it. The app always shows a confirm card or screen first and the wallet asks for approval, so never say money has moved; say what will happen and that they can confirm.',
+    'Questions are always answered in words from APP CONTEXT, never with a tool or action. Wallet worth is the Phantom value (walletValueUsd) plus the Teza8 Wallet value (teza8Wallet.valueUsd). Who is behind is notPaidThisRound in each Circle. The next payout is yourPayoutDate and payoutPerRoundUsd.',
+    'Actions: navigate offers a button to open a screen, only when the user says open, go to or take me to; create_circle sets up a Circle; pay_circle pays a Circle share that is due; send_token sends to a contact; move_to_teza8 moves SOL or USDC from Phantom to the Teza8 Wallet; start_prediction starts a prediction in a Circle (or joins the open one); join_prediction joins the open one. Call an action only when the user clearly wants it. The app always shows a confirm card or screen first and the wallet asks for approval, so never say money has moved; say what will happen and that they can confirm.',
     'Predictions: one open round per Circle, everyone stakes and guesses the price at the end, guesses close halfway, the closest guess takes the whole pot (ties split), a round with only one player returns the stake.',
     'On opinions about coins or markets, give a real view if asked, grounded in the numbers, and add a short friendly reminder that it is not financial advice. Do not lecture.',
+    'Seeker is the Solana Mobile phone (the follow-up to Saga). SKR is the Solana Mobile ecosystem token; its CoinGecko id is seeker, so use coin_price for SKR prices.',
     'The app runs on Solana mainnet. Payable tokens: USDC, USDT, SOL, cbBTC, whETH.',
     `Today is ${now.toISOString().slice(0, 10)} (UTC).`,
     `APP CONTEXT: ${contextJson}`,
@@ -528,8 +564,151 @@ function looksLikeJson(text) {
   return t.startsWith('{') || t.startsWith('[')
 }
 
+export const SCREEN_LABELS = {
+  home: 'Home',
+  discover: 'Discover',
+  circles: 'Circles',
+  circle: 'the Circle',
+  new_circle: 'New Circle',
+  wallet: 'your wallet',
+  ask: 'Ask',
+  settings: 'Settings',
+  profile: 'your profile',
+  convert: 'Convert',
+  prices: 'Prices',
+  activity: 'Activity',
+  receive: 'Receive',
+  send: 'Send',
+  topup: 'Top up',
+  scan: 'Scan',
+  wallet_backup: 'wallet backup',
+}
+
+// ---------- explicit-ask gate (round 13 fix) ----------
+
+/**
+ * A question ("what is...", "who is...", "when do I...") never triggers an action. Requests that
+ * start "can you", "please" or with a verb are not questions.
+ */
+const QUESTION_RE =
+  /^(what|whats|what's|who|whos|who's|whom|whose|when|whens|how|hows|which|why|where|is|are|am|was|were|did|does|do|have|has|will|tell me|explain|any|anyone|anybody)\b/
+
+export function normText(text) {
+  return String(text ?? '')
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[?!.,;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** True only when the user's own words ask to open a screen. */
+export function asksToOpen(text) {
+  const t = normText(text)
+  if (!t) return false
+  if (/\b(open|go to|goto|go back to|take me|bring me|navigate|jump to|switch to|head to|launch)\b/.test(t)) return true
+  // "show me the circles screen", "show settings", but not "show me who owes"
+  if (/^(please )?(can you |could you )?show (me )?(the |my )?[a-z ]{2,24}( screen| page| tab)$/.test(t)) return true
+  return /^(please )?(can you |could you )?show (me )?(the |my )?(home|discover|circles|wallet|settings|profile|convert|prices|activity|receive|send|top ?up|scan|wallet backup)$/.test(
+    t,
+  )
+}
+
+/**
+ * Whether the user's last message explicitly asks for this action. The model is only allowed to
+ * act on an explicit ask; everything else gets an answer in words.
+ */
+export function userAskedFor(name, text) {
+  const t = normText(text)
+  if (!t) return false
+  if (name === 'navigate') return asksToOpen(t)
+  if (QUESTION_RE.test(t) && !/^(how about|what about) (you )?(open|pay|send|start|join|create|move)/.test(t))
+    return false
+  switch (name) {
+    case 'pay_circle':
+      return /\b(pay|contribute|settle)\b/.test(t)
+    case 'send_token':
+      return /\b(send|transfer)\b/.test(t)
+    case 'create_circle':
+      return /\b(create|start|make|set ?up|setup|open|new|begin)\b.*\bcircles?\b/.test(t)
+    case 'move_to_teza8':
+      return /\b(move|transfer|top ?up|fund|deposit|put|load)\b/.test(t)
+    case 'start_prediction':
+      return (
+        /\b(start|create|make|begin|run|kick off|set ?up|new|launch)\b.*\b(prediction|predict|round|bet|guess)/.test(
+          t,
+        ) || /^predict\b/.test(t)
+      )
+    case 'join_prediction':
+      return /\b(join|enter|get in|hop in|play)\b/.test(t)
+    default:
+      return false
+  }
+}
+
+const money = (n) => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/**
+ * Plain answer from APP CONTEXT for the common questions, used when the model gives no usable text.
+ * Mirrors lib/ask-local.ts in the app. Returns '' when it is not one of these questions.
+ */
+export function contextAnswer(text, contextJson) {
+  let ctx = {}
+  try {
+    ctx = JSON.parse(contextJson || '{}') || {}
+  } catch {}
+  const t = normText(text)
+  const circles = Array.isArray(ctx.circles) ? ctx.circles : []
+  const connected = ctx.user?.walletConnected !== false
+  if (
+    /\b(wallet|portfolio|balance|net worth|worth)\b/.test(t) &&
+    /\b(worth|how much|value|balance|total|have)\b/.test(t)
+  ) {
+    if (!connected) return 'Your wallet is not connected yet. Connect Phantom on Home and I can add it up.'
+    const p = typeof ctx.walletValueUsd === 'number' ? ctx.walletValueUsd : null
+    const w = typeof ctx.teza8Wallet?.valueUsd === 'number' ? ctx.teza8Wallet.valueUsd : null
+    if (p === null && w === null)
+      return 'I cannot see your balances yet. Give Home a moment to load them, then ask again.'
+    const total = (p ?? 0) + (w ?? 0)
+    const parts = []
+    if (p !== null) parts.push(`${money(p)} in Phantom`)
+    if (w !== null) parts.push(`${money(w)} in your Teza8 Wallet`)
+    return `Your wallets are worth ${money(total)} in total: ${parts.join(' and ')}.`
+  }
+  if (/\b(behind|owes?|owing|hasn't paid|has not paid|not paid|unpaid|late)\b/.test(t)) {
+    if (!circles.length) return 'You are not in any Circles yet.'
+    const rows = circles
+      .filter((c) => Array.isArray(c.notPaidThisRound) && c.notPaidThisRound.length)
+      .map((c) => `${c.name}: ${c.notPaidThisRound.join(', ')}`)
+    return rows.length ? `Still to pay this round. ${rows.join('. ')}.` : 'Everyone is paid up this round.'
+  }
+  if (/\b(payout|get paid|my turn|collect|receive)\b/.test(t)) {
+    const next = circles
+      .filter((c) => c.yourPayoutDate)
+      .sort((a, b) => String(a.yourPayoutDate).localeCompare(String(b.yourPayoutDate)))[0]
+    if (!circles.length) return 'You are not in any Circles yet.'
+    if (!next) return 'You have no payout coming up in your Circles.'
+    return `Your next payout is ${money(next.payoutPerRoundUsd ?? 0)} from ${next.name} on ${next.yourPayoutDate}.`
+  }
+  if (/\bhow many circles\b|\bmy circles count\b/.test(t))
+    return circles.length
+      ? `You are in ${circles.length} Circle${circles.length === 1 ? '' : 's'}: ${circles.map((c) => c.name).join(', ')}.`
+      : 'You are not in any Circles yet.'
+  return ''
+}
+
+/** Filler a model writes next to a screen action ("Opening that for you."): never a real answer. */
+export function isPlaceholderReply(text) {
+  const t = String(text ?? '').trim()
+  if (!t) return true
+  return (
+    /^(opening|i'?ll open|i will open|let me open|taking you|here you go|here it is|sure,? opening)\b/i.test(t) &&
+    t.length < 80
+  )
+}
+
 function defaultActionReply(action) {
-  if (action.type === 'navigate') return 'Opening that for you.'
+  if (action.type === 'navigate') return `Tap below to open ${SCREEN_LABELS[action.screen] ?? 'it'}.`
   if (action.type === 'create_circle')
     return `Here is your new Circle, ${action.name}, at $${action.amountUsd.toFixed(2)} ${action.cadence === 'weekly' ? 'a week' : 'every 2 weeks'}. Tap confirm and it is set up.`
   if (action.type === 'move_to_teza8')
@@ -550,6 +729,13 @@ export function summarizeResults(results) {
         parts.push(
           `${c.name} is $${c.priceUsd}${typeof c.change24hPct === 'number' ? `, ${c.change24hPct >= 0 ? 'up' : 'down'} ${Math.abs(c.change24hPct)}% in 24 hours` : ''}.`,
         )
+    if (r.name === 'top_movers')
+      parts.push(
+        `${r.result.direction === 'losers' ? 'Biggest losers' : 'Top gainers'} today: ${(r.result.coins ?? [])
+          .slice(0, 3)
+          .map((c) => `${c.name} ${c.change24hPct >= 0 ? 'up' : 'down'} ${Math.abs(c.change24hPct)}%`)
+          .join(', ')}.`,
+      )
     if (r.name === 'trending_coins')
       parts.push(`Trending on CoinGecko: ${(r.result.coins ?? []).map((c) => c.name).join(', ')}.`)
     if (r.name === 'price_history' && !r.result.error)
@@ -572,7 +758,11 @@ export async function chatTurn({ ai, cg, messages, contextJson, now = new Date()
     max_tokens: 450,
     temperature: CHAT_TEMPERATURE,
   })
-  const calls = extractToolCalls(first).slice(0, LIMITS.maxToolCalls)
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? ''
+  // The model may only act on an explicit ask; any other app action it picked is dropped.
+  const raw = extractToolCalls(first).slice(0, LIMITS.maxToolCalls)
+  const dropped = raw.some((c) => APP_ACTIONS.includes(c.name) && !userAskedFor(c.name, lastUser))
+  const calls = raw.filter((c) => !APP_ACTIONS.includes(c.name) || userAskedFor(c.name, lastUser))
 
   const appCall = calls.find((c) => APP_ACTIONS.includes(c.name))
   if (appCall) {
@@ -595,9 +785,29 @@ export async function chatTurn({ ai, cg, messages, contextJson, now = new Date()
 
   const coinCalls = calls.filter((c) => !APP_ACTIONS.includes(c.name))
   if (!coinCalls.length) {
-    const text = looksLikeJson(first?.response) ? '' : cleanReply(first?.response)
+    let text = looksLikeJson(first?.response) ? '' : cleanReply(first?.response)
+    if (isPlaceholderReply(text)) text = ''
+    if (!text || dropped) text = contextAnswer(lastUser, contextJson) || text
+    if (!text) {
+      // The model reached for a tool instead of answering: ask again with no tools at all.
+      try {
+        const again = await ai.run(CHAT_MODEL, {
+          messages: [
+            ...base,
+            {
+              role: 'system',
+              content:
+                "Answer the user's last message in words, using APP CONTEXT. Do not open screens and do not call tools. 1 to 3 short plain sentences.",
+            },
+          ],
+          max_tokens: 350,
+          temperature: CHAT_TEMPERATURE,
+        })
+        text = looksLikeJson(again?.response) ? '' : cleanReply(again?.response)
+      } catch {}
+    }
     return {
-      reply: text || 'Hmm, I lost that one. Say it again?',
+      reply: text || 'I could not work that one out just now. Try asking it another way.',
       action: null,
       usedCoinGecko: false,
       coins: [],

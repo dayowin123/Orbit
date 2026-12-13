@@ -1,8 +1,8 @@
 import * as Haptics from 'expo-haptics'
-import { useIsFocused, useRouter } from 'expo-router'
+import { useIsFocused, useNavigation, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, TextStyle, View } from 'react-native'
-import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { TopGlow } from '@/components/top-glow'
 import { useKeyboardInset } from '@/services/keyboard'
@@ -21,6 +21,7 @@ import {
   useGenesis,
   useLabels,
   useMarket,
+  usePaidMarks,
   usePortfolio,
   useWalletAddress,
 } from '@/services/hooks'
@@ -46,7 +47,11 @@ import { parseIntent } from '@/lib/intents'
 import {
   ActionCard,
   actionCardText,
+  ASK_SCREEN_LABELS,
+  askTarget,
   buildAssistantContext,
+  isSafeAskRoute,
+  Suggestion,
   ChatMessage,
   isNearDuplicate,
   lastAssistantReply,
@@ -55,6 +60,8 @@ import {
   suggestionChips,
   withConversationExtras,
 } from '@/lib/ai'
+import { detectMarketQuestion, gateIntent, isPlaceholderReply, localAnswer, parseOpenRequest } from '@/lib/ask-local'
+import { answerMarket } from '@/services/ask-market'
 import { describeOutlook, detectOutlookRequest, Outlook, OUTLOOK_INSTRUCTION, outlookForContext } from '@/lib/outlook'
 import { loadOutlooks } from '@/services/outlook'
 import { COINGECKO_ATTRIBUTION, SKR_COINGECKO_ID } from '@/lib/config'
@@ -64,6 +71,7 @@ import { friendlyError } from '@/lib/net-errors'
 
 export default function VoiceScreen() {
   const router = useRouter()
+  const navigation = useNavigation()
   const focused = useIsFocused()
   const address = useWalletAddress()
   const { settings } = useSettings()
@@ -80,6 +88,7 @@ export default function VoiceScreen() {
   const profile = useProfile()
   const mineCircles = circles.filter((c) => !address || c.members.includes(address))
   const paymentsById = useCirclesPayments(address ? mineCircles : [])
+  const marks = usePaidMarks()
   const openPreds = useOpenPredictions(
     mineCircles.map((c) => c.id),
     !!address && focused,
@@ -95,6 +104,12 @@ export default function VoiceScreen() {
   const [chat, setChat] = useState<ChatMessage[]>([])
   const chatRef = useRef<ChatMessage[]>([])
   const scroll = useRef<any>(null)
+  // Guards against a double tap or a repeated speech result sending the same message twice.
+  const busyRef = useRef(false)
+  const lastSent = useRef<{ text: string; at: number }>({ text: '', at: 0 })
+  const finalHeard = useRef(false)
+  // The prompts asked most recently, so the chips never offer them again straight away.
+  const [recent, setRecent] = useState<string[]>([])
 
   useEffect(() => {
     loadChat().then((c) => {
@@ -105,15 +120,25 @@ export default function VoiceScreen() {
     return () => stopSpeaking()
   }, [])
 
-  useSpeechRecognitionEvent('start', () => setListening(true))
-  useSpeechRecognitionEvent('end', () => setListening(false))
+  useSpeechRecognitionEvent('start', () => {
+    finalHeard.current = false
+    setListening(true)
+  })
+  useSpeechRecognitionEvent('end', () => {
+    setListening(false)
+    setPartial('')
+  })
   useSpeechRecognitionEvent('result', (e) => {
+    // Some phones send more results after the final one: ignore them so no faded copy lingers.
+    if (finalHeard.current) return
     const text = e.results[0]?.transcript ?? ''
-    setPartial(text)
     if (e.isFinal && text) {
+      finalHeard.current = true
       setPartial('')
       handle(text)
+      return
     }
+    setPartial(text)
   })
   useSpeechRecognitionEvent('error', (e) => {
     setListening(false)
@@ -126,7 +151,6 @@ export default function VoiceScreen() {
     chatRef.current = next
     setChat(next)
     if (persist) saveChat(next).catch(() => {})
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50)
     return next
   }
 
@@ -186,6 +210,25 @@ export default function VoiceScreen() {
     chatRef.current = next
     setChat(next)
     saveChat(next).catch(() => {})
+  }
+
+  /** Opens a screen the user asked for, only from a tap, only to a whitelisted place. */
+  function openPlace(link: string) {
+    if (link === '/' || link === '/wallet') return (navigation as any).navigate('index')
+    if (isSafeAskRoute(link)) return router.push(link as never)
+  }
+
+  /** The "Open ..." card for an explicit open request. */
+  function openCard(m: ChatMessage) {
+    const card = m.card
+    if (!card || card.intent.type !== 'navigate') return
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
+    const intent = card.intent
+    if (card.link) return openPlace(card.link)
+    const target = askTarget(intent.screen)
+    if (!target) return setCard(m.at, { state: 'failed', note: "I can't open that one." })
+    if ('tab' in target) return (navigation as any).navigate(target.tab)
+    return openPlace(target.path)
   }
 
   /** The user tapped Confirm on an action card. Money moves only after the wallet's own approval. */
@@ -252,7 +295,7 @@ export default function VoiceScreen() {
         return setCard(m.at, {
           state: 'done',
           note: `Sent. ${intent.amount} ${intent.token} is on its way to your Teza8 Wallet.`,
-          link: '/wallet',
+          link: '/',
         })
       }
       if (intent.type === 'start_prediction' || intent.type === 'join_prediction') {
@@ -288,134 +331,195 @@ export default function VoiceScreen() {
     }
   }
 
-  async function handle(text: string) {
+  /** A navigate intent becomes an "Open ..." card the user taps. Ask never opens a screen by itself. */
+  function openCardFor(intent: Extract<Intent, { type: 'navigate' }>): { card?: ActionCard; text: string } {
+    if (intent.screen === 'circle' && intent.circle) {
+      const pick = pickCircle(circles, address, intent.circle)
+      if ('error' in pick) return { text: pick.error }
+      return {
+        text: `Here's ${pick.circle.name}.`,
+        card: { intent, state: 'pending', link: `/circle/${pick.circle.id}`, note: pick.circle.name },
+      }
+    }
+    if (!askTarget(intent.screen)) return { text: "I can't open that one." }
+    return {
+      text: `Tap below to open ${ASK_SCREEN_LABELS[intent.screen] ?? 'it'}.`,
+      card: { intent, state: 'pending' },
+    }
+  }
+
+  /** Builds what Ask knows. Never throws: falls back to what is on screen. */
+  async function buildContext(addressBook: { name: string }[]) {
+    const extra = await gatherAppState().catch(() => ({}) as Partial<Awaited<ReturnType<typeof gatherAppState>>>)
+    return buildAssistantContext({
+      address,
+      userName: settings.name,
+      ...extra,
+      settings: { voiceReplies: settings.voiceReplies, avatarId: settings.avatarId },
+      showFullAddress: true,
+      teza8Wallet: teza8.address
+        ? {
+            address: teza8.address,
+            valueUsd: teza8Pf.data?.totalUsd ?? null,
+            holdings: teza8Pf.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
+          }
+        : null,
+      genesis: genesis.data ? genesis.data.length > 0 : null,
+      walletUsd: portfolio.data?.totalUsd ?? null,
+      walletChange24hUsd: portfolio.data?.change24hUsd ?? null,
+      holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
+      circles,
+      prices: livePrices(),
+      contacts: [...new Set(addressBook.map((a) => a.name))],
+    })
+  }
+
+  async function handle(text: string, chip?: Suggestion) {
+    const now = Date.now()
+    if (busyRef.current) return
+    if (lastSent.current.text === text && now - lastSent.current.at < 1500) return
+    busyRef.current = true
+    lastSent.current = { text, at: now }
     stopSpeaking()
     const history = push({ role: 'user', content: text })
+    setRecent((r) => [chip?.prompt ?? text, ...r].slice(0, 3))
     setBusy(true)
-    const addressBook = await loadAddressBook(labels).catch(() => [])
-    const appCtx = { address, proxyUrl: settings.proxyUrl, circles, addressBook }
     let replyText = ''
     let coingecko = false
     let offline = false
-    let navigate: Awaited<ReturnType<typeof respond>>['navigate']
     let card: ActionCard | undefined
-    /** Screens open at once; anything else becomes a card the user confirms first. */
-    const lineUp = async (intent: Intent, fallbackText: string) => {
-      if (intent.type === 'navigate') {
-        const r = await respond(intent, appCtx)
-        navigate = r.navigate
-        return r.navigate ? fallbackText || r.text : r.text
-      }
-      if (intent.type === 'pay_circle' || intent.type === 'send') {
-        const r = await respond(intent, appCtx)
-        if (!r.navigate) return r.text
-        card = { intent, state: 'pending', navigate: r.navigate }
-        return fallbackText || r.text
-      }
-      if (actionCardText(intent)) {
-        card = { intent, state: 'pending' }
-        return fallbackText
-      }
-      const r = await respond(intent, appCtx)
-      return r.text
-    }
-    // "Where is SOL going?": Teza8 works out its own view from CoinGecko history (cached) first.
-    const outlookReq = detectOutlookRequest(text)
-    let outlooks: Outlook[] = []
     try {
-      const [extra, views] = await Promise.all([
-        gatherAppState(),
-        outlookReq
-          ? Promise.race([
-              loadOutlooks(qc, settings.proxyUrl, outlookReq).catch(() => [] as Outlook[]),
-              new Promise<Outlook[]>((r) => setTimeout(() => r([]), 6_000)),
-            ])
-          : Promise.resolve([] as Outlook[]),
-      ])
-      outlooks = views
-      const base = buildAssistantContext({
-        address,
-        userName: settings.name,
-        ...extra,
-        settings: {
-          voiceReplies: settings.voiceReplies,
-          avatarId: settings.avatarId,
-        },
-        showFullAddress: true,
-        teza8Wallet: teza8.address
-          ? {
-              address: teza8.address,
-              valueUsd: teza8Pf.data?.totalUsd ?? null,
-              holdings: teza8Pf.data?.holdings.map((h) => ({
-                symbol: h.symbol,
-                amount: h.amount,
-                valueUsd: h.valueUsd,
-              })),
-            }
-          : null,
-        genesis: genesis.data ? genesis.data.length > 0 : null,
-        walletUsd: portfolio.data?.totalUsd ?? null,
-        walletChange24hUsd: portfolio.data?.change24hUsd ?? null,
-        holdings: portfolio.data?.holdings.map((h) => ({ symbol: h.symbol, amount: h.amount, valueUsd: h.valueUsd })),
-        circles,
-        prices: livePrices(),
-        contacts: [...new Set(addressBook.map((a) => a.name))],
-      })
-      const extras = {
-        outlook: outlooks.map(outlookForContext),
-        outlookInstruction: OUTLOOK_INSTRUCTION,
-      }
-      const context = withConversationExtras(base, extras)
-      let ai = await askTeza8(settings.proxyUrl, history, context)
-      // Anti-repeat: a reply near-identical to the last one is asked for once more, in new words.
-      const previous = lastAssistantReply(history.slice(0, -1))
-      if (!ai.intent && isNearDuplicate(ai.reply, previous)) {
-        const again = await askTeza8(
-          settings.proxyUrl,
-          history,
-          withConversationExtras(base, { ...extras, avoidRepeating: previous ?? '' }),
-        ).catch(() => null)
-        if (again && (again.reply || again.intent)) ai = again
-      }
-      replyText = ai.reply
-      coingecko = ai.usedCoinGecko || mentionsPrice(ai.reply) || outlooks.length > 0
-      if (ai.intent) {
-        // Money moves only through a confirm card, the confirm screen and the wallet's approval.
-        replyText = await lineUp(ai.intent, replyText)
-      }
-    } catch {
-      // AI unavailable (offline, quota, timeout): the on-device parser still handles the basics.
-      offline = true
-      try {
-        const intent = parseIntent(text)
-        if (outlooks.length && (intent.type === 'unknown' || intent.type === 'price' || intent.type === 'help')) {
-          // Still give a view without the AI service: Teza8's own analysis in plain words.
-          replyText = outlooks
-            .map((o, i) => {
-              const t = describeOutlook(o)
-              return i < outlooks.length - 1 ? t.replace(/ Not financial advice\.$/, '') : t
-            })
-            .join(' ')
-          coingecko = true
-        } else if (intent.type === 'pay_circle' || intent.type === 'send') {
-          replyText = await lineUp(intent, '')
-        } else {
-          const r = await respond(intent, appCtx)
-          replyText = r.text
-          navigate = r.navigate
-          coingecko = !!r.usedCoinGecko || mentionsPrice(r.text)
+      const addressBook = await loadAddressBook(labels).catch(() => [])
+      const appCtx = { address, proxyUrl: settings.proxyUrl, circles, addressBook }
+      /** Any action becomes a card first. Screens only open from a tap on an "Open ..." card. */
+      const lineUp = async (intent: Intent, fallbackText: string) => {
+        if (intent.type === 'navigate') {
+          const r = openCardFor(intent)
+          card = r.card
+          return isPlaceholderReply(fallbackText) ? r.text : fallbackText
         }
-      } catch (e) {
-        replyText = friendlyError(e)
+        if (intent.type === 'pay_circle' || intent.type === 'send') {
+          const r = await respond(intent, appCtx)
+          if (!r.navigate) return r.text
+          card = { intent, state: 'pending', navigate: r.navigate }
+          return isPlaceholderReply(fallbackText) ? r.text : fallbackText
+        }
+        if (actionCardText(intent)) {
+          card = { intent, state: 'pending' }
+          return isPlaceholderReply(fallbackText) ? (actionCardText(intent)?.detail ?? '') : fallbackText
+        }
+        const r = await respond(intent, appCtx)
+        return r.text
       }
+      /** Answers from the app's own data or CoinGecko, with no AI. Null when it is not a common question. */
+      const answerLocally = async (ctx: Record<string, unknown> | null): Promise<string | null> => {
+        const open = parseOpenRequest(text)
+        if (open) return lineUp({ type: 'navigate', ...open }, '')
+        if (ctx) {
+          const mine = localAnswer(text, ctx)
+          if (mine) return mine
+        }
+        const mq = detectMarketQuestion(text)
+        if (mq) {
+          const r = await answerMarket(settings.proxyUrl, mq).catch(() => null)
+          if (r) {
+            coingecko = r.usedCoinGecko
+            return r.text
+          }
+        }
+        return null
+      }
+
+      // Chips with a fixed answer or a ready action skip the AI round trip.
+      if (chip?.intent) replyText = await lineUp(chip.intent, '')
+      else if (chip?.reply) replyText = chip.reply
+      else {
+        const base = await buildContext(addressBook)
+        if (chip) replyText = (await answerLocally(base)) ?? ''
+        if (!replyText) {
+          const outlookReq = detectOutlookRequest(text)
+          const outlooks: Outlook[] = outlookReq
+            ? await Promise.race([
+                loadOutlooks(qc, settings.proxyUrl, outlookReq).catch(() => [] as Outlook[]),
+                new Promise<Outlook[]>((r) => setTimeout(() => r([]), 6_000)),
+              ])
+            : []
+          const extras = { outlook: outlooks.map(outlookForContext), outlookInstruction: OUTLOOK_INSTRUCTION }
+          try {
+            let ai = await askTeza8(settings.proxyUrl, history, withConversationExtras(base, extras))
+            const previous = lastAssistantReply(history.slice(0, -1))
+            if (!ai.intent && isNearDuplicate(ai.reply, previous)) {
+              const again = await askTeza8(
+                settings.proxyUrl,
+                history,
+                withConversationExtras(base, { ...extras, avoidRepeating: previous ?? '' }),
+              ).catch(() => null)
+              if (again && (again.reply || again.intent)) ai = again
+            }
+            // Only act when the user asked for it; a question always gets an answer in words.
+            const intent = gateIntent(ai.intent, text)
+            const dropped = !!ai.intent && !intent
+            replyText = dropped || isPlaceholderReply(ai.reply) ? '' : ai.reply
+            coingecko = ai.usedCoinGecko || mentionsPrice(ai.reply) || outlooks.length > 0
+            if (intent) replyText = await lineUp(intent, replyText)
+            if (!replyText) {
+              coingecko = false
+              replyText = (await answerLocally(base)) ?? ''
+            }
+            if (!replyText && dropped) {
+              // The model reached for a screen instead of answering: ask once more for words.
+              const again = await askTeza8(
+                settings.proxyUrl,
+                history,
+                withConversationExtras(base, {
+                  ...extras,
+                  avoidRepeating:
+                    'Answer the question in words from the app context. Do not open a screen or call any action.',
+                }),
+              ).catch(() => null)
+              if (again && !again.intent && !isPlaceholderReply(again.reply)) {
+                replyText = again.reply
+                coingecko = again.usedCoinGecko || mentionsPrice(again.reply)
+              }
+            }
+            if (!replyText) replyText = "I couldn't work that one out just now. Try asking it another way."
+          } catch {
+            // AI unavailable (offline, quota, timeout): answer from the app's data, then the basic parser.
+            offline = true
+            replyText = (await answerLocally(base)) ?? ''
+            if (!replyText && outlooks.length) {
+              replyText = outlooks
+                .map((o, i) => {
+                  const t = describeOutlook(o)
+                  return i < outlooks.length - 1 ? t.replace(/ Not financial advice\.$/, '') : t
+                })
+                .join(' ')
+              coingecko = true
+            }
+            if (!replyText) {
+              const intent = parseIntent(text)
+              if (intent.type === 'pay_circle' || intent.type === 'send') replyText = await lineUp(intent, '')
+              else {
+                const r = await respond(intent, appCtx)
+                replyText = r.text
+                coingecko = !!r.usedCoinGecko || mentionsPrice(r.text)
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      replyText = friendlyError(e)
     }
+    if (isPlaceholderReply(replyText) && !card)
+      replyText = "I couldn't work that one out just now. Try asking it another way."
     const at = Date.now()
     setFreshAt(at)
-    push({ role: 'assistant', content: replyText || 'Here you go.', coingecko, offline, at, ...(card ? { card } : {}) })
+    push({ role: 'assistant', content: replyText, coingecko, offline, at, ...(card ? { card } : {}) })
+    busyRef.current = false
     setBusy(false)
     Haptics.selectionAsync().catch(() => {})
     if (settings.voiceReplies) speak(settings.proxyUrl, replyText).catch(() => false)
-    if (navigate) setTimeout(() => router.push(navigate as never), 450)
   }
 
   async function startMic() {
@@ -462,15 +566,15 @@ export default function VoiceScreen() {
 
   const send = () => {
     const t = typed.trim()
-    if (!t || busy) return
+    if (!t || busyRef.current) return
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
     setTyped('')
     handle(t)
   }
-  const askChip = (prompt: string) => {
-    if (busy) return
+  const askChip = (chip: Suggestion) => {
+    if (busyRef.current) return
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {})
-    handle(prompt)
+    handle(chip.prompt, chip)
   }
   const nameMap: Record<string, string> = {}
   for (const c of mineCircles)
@@ -484,6 +588,9 @@ export default function VoiceScreen() {
     payments: Object.fromEntries(Object.entries(paymentsById).filter((e): e is [string, CirclePayment[]] => !!e[1])),
     names: nameMap,
     predictions: openPreds.data,
+    turn: chat.filter((m) => m.role === 'user').length,
+    recent,
+    paidMarks: marks,
   })
   const started = chat.some((m) => m.role === 'user')
   // The tab bar hides while typing, so the input sits right on top of the keyboard.
@@ -495,8 +602,8 @@ export default function VoiceScreen() {
   const empty = !started && !chat.length
   const orbState: OrbState = busy ? 'thinking' : listening ? 'listening' : speaking ? 'speaking' : 'idle'
   const toggleMic = () => (listening ? ExpoSpeechRecognitionModule.stop() : startMic())
-  // only the newest few messages stagger in; older ones appear at once
-  const staggerFrom = Math.max(0, chat.length - 2)
+  // Only messages added in this session animate in, once each (keyed by time, never by index).
+  const mountedAt = useRef(Date.now())
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -523,7 +630,9 @@ export default function VoiceScreen() {
                     { backgroundColor: busy ? BRAND.violet : listening ? BRAND.blue : BRAND.green },
                   ]}
                 />
-                <Muted style={{ fontSize: 12 }}>{busy ? 'Thinking…' : listening ? 'Listening…' : 'Speaking…'}</Muted>
+                <Muted style={{ fontSize: 12 }}>
+                  {busy ? 'Working on it' : listening ? 'Listening…' : 'Speaking…'}
+                </Muted>
               </Row>
             ) : (
               <Muted style={{ fontSize: 12 }}>Ask anything. I know your Circles and wallets.</Muted>
@@ -537,6 +646,7 @@ export default function VoiceScreen() {
         <ScrollView
           ref={scroll}
           style={{ flex: 1 }}
+          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.md },
@@ -563,11 +673,12 @@ export default function VoiceScreen() {
             </View>
           ) : (
             chat.map((m, i) => {
-              const delay = i >= staggerFrom ? (i - staggerFrom) * 80 : 0
+              const key = `${m.role}-${m.at ?? 0}-${i}`
+              const isNew = (m.at ?? 0) > mountedAt.current
               return m.role === 'user' ? (
                 <Animated.View
-                  key={i}
-                  entering={FadeInUp.delay(delay).duration(300)}
+                  key={key}
+                  entering={isNew ? FadeIn.duration(200) : undefined}
                   style={{ alignSelf: 'flex-end', maxWidth: '85%' }}
                 >
                   <View style={[ask.bubble, ask.userBubble]}>
@@ -575,26 +686,22 @@ export default function VoiceScreen() {
                   </View>
                 </Animated.View>
               ) : (
-                <Animated.View key={i} entering={FadeInUp.delay(delay).springify().damping(16)} style={ask.answer}>
+                <Animated.View key={key} entering={isNew ? FadeIn.duration(220) : undefined} style={ask.answer}>
                   {m.offline ? <Text style={ask.offline}>Offline</Text> : null}
                   {m.content
                     .split(/\n+/)
                     .filter((para) => para.trim())
                     .map((para, j) => (
-                      <TypingText
-                        key={j}
-                        text={para}
-                        animate={m.at === freshAt}
-                        style={ask.answerText}
-                        onTick={() => scroll.current?.scrollToEnd({ animated: false })}
-                      />
+                      <TypingText key={j} text={para} animate={m.at === freshAt} style={ask.answerText} />
                     ))}
-                  {m.card ? (
+                  {m.card && m.card.intent.type === 'navigate' ? (
+                    <OpenCardView card={m.card} onOpen={() => openCard(m)} />
+                  ) : m.card ? (
                     <ActionCardView
                       card={m.card}
                       onConfirm={() => runCard(m)}
                       onCancel={() => setCard(m.at, { state: 'cancelled' })}
-                      onOpen={(link) => router.push(link as never)}
+                      onOpen={openPlace}
                     />
                   ) : null}
                   {m.coingecko ? (
@@ -610,43 +717,40 @@ export default function VoiceScreen() {
               )
             })
           )}
-          {partial ? (
-            <Animated.View entering={FadeIn.duration(200)} style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
+          {partial && listening && !busy ? (
+            <View style={{ alignSelf: 'flex-end', maxWidth: '85%' }}>
               <View style={[ask.bubble, { backgroundColor: colors.accentSoft }]}>
                 <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 21 }}>{partial}…</Text>
               </View>
-            </Animated.View>
+            </View>
           ) : null}
           {busy ? (
-            <Animated.View entering={FadeInUp.duration(300)} exiting={FadeOut.duration(150)} style={ask.thinking}>
+            <View key="thinking" style={ask.thinking}>
               <AnimatedTeza8Logo size={22} background={false} loopMs={2500} phase={0.5} />
               <Muted>Thinking…</Muted>
-            </Animated.View>
+            </View>
           ) : null}
         </ScrollView>
 
         {/* Input bar, pinned above the keyboard (the tab bar hides while typing) */}
         <View style={ask.inputBar}>
           {!busy && !listening && chips.length ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ gap: space.sm, paddingBottom: space.sm }}
-            >
+            <View style={ask.chipRow}>
               {chips.map((c, i) => (
-                <Animated.View key={c.label} entering={FadeInUp.delay(i * 60).duration(260)}>
+                <Animated.View key={`${c.label}-${chat.length}`} entering={FadeInUp.delay(i * 50).duration(220)}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={c.label}
-                    onPress={() => askChip(c.prompt)}
+                    onPress={() => askChip(c)}
                     style={({ pressed }) => [ask.chip, pressed && { opacity: 0.75, transform: [{ scale: 0.97 }] }]}
                   >
-                    <Text style={ask.chipText}>{c.label}</Text>
+                    <Text style={ask.chipText} numberOfLines={1}>
+                      {c.label}
+                    </Text>
                   </Pressable>
                 </Animated.View>
               ))}
-            </ScrollView>
+            </View>
           ) : null}
           <View
             style={[ask.inputWrap, listening && { borderColor: BRAND.blue }, busy && { borderColor: BRAND.violet }]}
@@ -679,17 +783,7 @@ export default function VoiceScreen() {
 }
 
 /** Types a reply out a few words at a time (only the newest reply; the rest show at once). */
-function TypingText({
-  text,
-  animate,
-  style,
-  onTick,
-}: {
-  text: string
-  animate: boolean
-  style: TextStyle
-  onTick?: () => void
-}) {
+function TypingText({ text, animate, style }: { text: string; animate: boolean; style: TextStyle }) {
   const parts = text.split(/(\s+)/)
   const [n, setN] = useState(0)
   useEffect(() => {
@@ -698,13 +792,29 @@ function TypingText({
     const t = setInterval(() => {
       i += 3
       setN(i)
-      onTick?.()
       if (i >= parts.length) clearInterval(t)
     }, 32)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restart only when the text or mode changes
   }, [animate, text])
   return <Text style={style}>{animate ? parts.slice(0, n).join('') : text}</Text>
+}
+
+/** An explicit "open X" request: a button the user taps. Ask never opens a screen on its own. */
+function OpenCardView({ card, onOpen }: { card: ActionCard; onOpen: () => void }) {
+  if (card.intent.type !== 'navigate') return null
+  const label = card.note ?? ASK_SCREEN_LABELS[card.intent.screen] ?? 'it'
+  if (card.state === 'failed') return <Muted style={{ color: colors.red }}>{card.note}</Muted>
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${label}`}
+      onPress={onOpen}
+      style={({ pressed }) => [ask.cardBtn, ask.openBtn, pressed && { opacity: 0.85 }]}
+    >
+      <Text style={{ color: colors.onAccent, fontFamily: fonts.semibold, fontSize: 14 }}>Open {label}</Text>
+    </Pressable>
+  )
 }
 
 /** An action Ask lined up: what will happen, then Confirm / Cancel. Money actions say so. */
@@ -772,7 +882,9 @@ function ActionCardView({
 }
 
 const ask = StyleSheet.create({
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, paddingBottom: space.sm },
   chip: {
+    maxWidth: '100%',
     paddingVertical: 8,
     paddingHorizontal: 13,
     borderRadius: radius.pill,
@@ -790,6 +902,7 @@ const ask = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   cardBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.md },
+  openBtn: { flex: 0, alignSelf: 'flex-start', paddingHorizontal: space.lg, backgroundColor: BRAND.violet },
   cardGhost: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   header: {
     flexDirection: 'row',
