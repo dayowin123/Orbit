@@ -70,6 +70,18 @@ orbit:v2 c=<circleId> r=<round> m=<member> usd=20.00 tok=SOL px=187.4213 ts=1765
 
 4. To show who paid, Teza8 calls `getSignaturesForAddress` on each round's collector wallet (every Teza8 payment touches it), keeps signatures whose memo names the Circle, fetches them with `getParsedTransactions` and checks: the signer is the memo's member and owes that round, the token and mint match the registry, the destination is the collector, `usd ≥ share`, `amount × px ≥ usd` (same rounding as the quote) and the quote landed within 10 minutes. The ledger records each payment's **USD value at payment time**, so the pot is tracked in dollars even when members pay in SOL or BTC.
 
+### Prediction rounds: one pot per Circle
+
+- A Circle has **one open round at a time**. While a round takes entries, the Circle shows **Join** with a countdown to the cutoff and hides Start. Before a stake for a new round, the app asks the Worker (`GET /pred/round?c=<circleId>`), which answers 409 with the open round if there is one.
+- The Worker also reads it that way on chain: a `new` memo for a Circle whose open round has the same asset and coin (landing before that round's cutoff) counts as a **join of the open round**, so everyone plays for one pot. Settlements written by this Worker carry `m=1`; a settlement without it came from an older Worker that paid each round on its own, and reading one un-merges those rounds, so history reads exactly as it was paid.
+- Lengths: **5 min**, 15 min, 1 h, 2 h, 4 h, 24 h. Guesses close halfway (2.5 min for a 5 min round). Closest guess takes the pot, ties split. A round nobody else joins returns the stake, and the app says so while it waits.
+- New rounds reach the rest of the Circle as a local notification ("New prediction in Family: BTC in 5 min. Join before 2:35 PM") that opens the round, plus a banner on Home and the Circle. The phone checks `GET /pred/open?c=<id,id,...>` on open, on return to the front, every 3 minutes, on the Circles tab and in the background task.
+- A settled round shows a result card: the winner, their guess, the final CoinGecko price, the payout and the explorer link, or why the stake came back.
+
+### Deleting a Circle sticks
+
+Deleting a Circle signs a short message (no fee) and records it on the Circle hub (`POST /circles/hide`, a tombstone per wallet + Circle). `/circles/mine` leaves it out and returns the list as `hidden`, so clearing the app's data or reinstalling does not bring it back. Joining again from an invite clears it.
+
 ### Project layout
 
 ```

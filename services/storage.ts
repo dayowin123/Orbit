@@ -8,6 +8,7 @@ import { MAX_ALERTS, PriceAlert } from '@/lib/alerts'
 import type { SentNudge } from '@/lib/nudges'
 import { addTombstone, removeTombstone, withoutDeleted } from '@/lib/circle/sync'
 import type { BalanceSnapshot } from '@/lib/balances'
+import { addPaidMark, PaidMark, pruneMarks } from '@/lib/circle/paid-marks'
 
 /** Only public data is stored: settings, Circles, public keys and labels. Never keys or seeds. */
 const K = {
@@ -23,20 +24,17 @@ const K = {
   nudges: 'teza8.nudges.v1',
   deleted: 'teza8.deletedCircles.v1',
   balances: 'teza8.lastBalances.v1',
+  paidMarks: 'teza8.paidMarks.v1',
 }
 
 export type { Settings }
 
 export const DEFAULT_SETTINGS: Settings = {
   proxyUrl: DEFAULT_PROXY_URL,
-  notifications: true,
   voiceReplies: true,
   name: '',
   avatarId: null,
   namePrompted: false,
-  widgetShowBalance: true,
-  widgetShowCircle: true,
-  moneyAlerts: true,
 }
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
@@ -62,6 +60,8 @@ export const loadDeletedCircles = async (): Promise<string[]> => {
 export async function markCircleDeleted(id: string) {
   await writeJson(K.deleted, addTombstone(await loadDeletedCircles(), id))
 }
+/** Replaces the whole tombstone list (used to add the server's list after a reinstall). */
+export const saveDeletedCircles = (ids: string[]) => writeJson(K.deleted, ids)
 /** Only when the user joins the Circle again on purpose (Join / Open on an invite). */
 export async function clearCircleDeleted(id: string) {
   const list = await loadDeletedCircles()
@@ -166,3 +166,16 @@ export const saveNudgeStore = (s: NudgeStore) => writeJson(K.nudges, s)
 /** Last seen wallet balances, for "Money received" alerts. */
 export const loadBalanceSnapshot = () => readJson<BalanceSnapshot | null>(K.balances, null)
 export const saveBalanceSnapshot = (s: BalanceSnapshot) => writeJson(K.balances, s)
+
+/** Circle rounds this phone just paid (see lib/circle/paid-marks): Home hides their Pay now row. */
+export const loadPaidMarks = async (): Promise<PaidMark[]> => {
+  const v = await readJson<unknown>(K.paidMarks, [])
+  return Array.isArray(v) ? pruneMarks(v as PaidMark[]) : []
+}
+export async function savePaidMark(mark: PaidMark): Promise<PaidMark[]> {
+  const next = addPaidMark(await loadPaidMarks(), mark)
+  await writeJson(K.paidMarks, next)
+  return next
+}
+export const markRoundPaid = (circleId: string, round: number, payer: string, signature: string) =>
+  savePaidMark({ circleId, round, payer, signature, at: Date.now() })

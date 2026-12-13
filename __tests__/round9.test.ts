@@ -110,10 +110,8 @@ describe('money received', () => {
     expect(formatReceived(1250)).toBe('1,250')
   })
 
-  it('the Money received switch defaults on and survives a reload', () => {
-    const d = migrateSettings({}, { moneyAlerts: true } as any)
-    expect(d.moneyAlerts).toBe(true)
-    expect(migrateSettings({ moneyAlerts: false }, { moneyAlerts: true } as any).moneyAlerts).toBe(false)
+  it('Money received alerts are always on: an old stored switch is dropped', () => {
+    expect(migrateSettings({ moneyAlerts: false }, {} as any)).not.toHaveProperty('moneyAlerts')
   })
 
   it('the alert opens Profile holdings', () => {

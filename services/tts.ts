@@ -11,6 +11,19 @@ const LOAD_TIMEOUT_MS = 15_000
 let current: AudioPlayer | null = null
 let modeSet = false
 
+/** Who wants to know when a reply is being spoken (Ask's orb reacts to it). */
+const speakingListeners = new Set<(on: boolean) => void>()
+let speakingNow = false
+function setSpeaking(on: boolean) {
+  if (on === speakingNow) return
+  speakingNow = on
+  for (const l of speakingListeners) l(on)
+}
+export function onSpeakingChange(listener: (on: boolean) => void): () => void {
+  speakingListeners.add(listener)
+  return () => speakingListeners.delete(listener)
+}
+
 /** Text tuned for speech: no symbols the voice would read out oddly. */
 export function speakable(text: string): string {
   return text
@@ -29,6 +42,7 @@ export function ttsUrl(proxyUrl: string, text: string): string {
 export function stopSpeaking() {
   const p = current
   current = null
+  setSpeaking(false)
   if (!p) return
   try {
     p.pause()
@@ -68,6 +82,7 @@ export async function speak(proxyUrl: string, text: string): Promise<boolean> {
         if (!started && s.isLoaded) {
           started = true
           clearTimeout(timer)
+          setSpeaking(true)
           resolve(true)
         }
         if (s.didJustFinish) {

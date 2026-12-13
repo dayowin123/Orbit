@@ -10,6 +10,12 @@
  *   orbit:p1 paid id=<id> px=<priceUsd> w=<wallet,...>                                  (escrow paid the winner)
  *   orbit:p1 refund id=<id>                                                             (one player: stake returned)
  *
+ * One open round per Circle: a `new` memo for a Circle that already has an open round (same coin
+ * and same asset, landed before that round's cutoff) is read as a join of the open round, so
+ * everyone ends up in one pot. Settlements this Worker writes carry `m=1` ("merge aware"). A
+ * settlement without it was written by an older Worker that settled each round on its own; reading
+ * one un-merges the rounds involved, so history and old payouts read exactly as they were paid.
+ *
  * A round can be staked in SOL instead of USDC: `new` carries `k=sol` (no k means USDC, so every
  * older memo reads the same). Joins use the round's coin, and payouts go back in that coin.
  *
@@ -37,6 +43,8 @@ export const COINS = {
 const SYSTEM_PROGRAM = '11111111111111111111111111111111'
 export const ASSETS = { sol: 'solana', btc: 'bitcoin' }
 export const MAX_ROUND_S = 7 * 86_400
+/** Round lengths the app offers (5 min .. 24 h). Guesses close halfway, so a 5 min round takes entries for 2.5 min. */
+export const DURATIONS_S = [5 * 60, 15 * 60, 3600, 2 * 3600, 4 * 3600, 86_400]
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 const ID_RE = /^[a-z0-9]{6,12}$/
@@ -126,11 +134,12 @@ export function parsePredMemo(text) {
       winners: String(kv.w ?? '')
         .split(',')
         .filter(Boolean),
+      mergeAware: kv.m === '1',
     }
   }
   if ((kv = kvOf(text, 'refund'))) {
     if (!ID_RE.test(kv.id ?? '')) return null
-    return { kind: 'refund', id: kv.id }
+    return { kind: 'refund', id: kv.id, mergeAware: kv.m === '1' }
   }
   return null
 }
@@ -178,9 +187,31 @@ export function stakeOf(tx, escrowAta, coin = 'usdc', escrow = null) {
 /**
  * Builds rounds from the escrow's history. `sigs` are getSignaturesForAddress rows (newest first),
  * `txs` maps signature -> parsed transaction (only needed for new/join rows).
+ *
+ * A `new` memo for a Circle whose open round has the same coin and asset (and that lands before the
+ * open round's cutoff) joins that open round: the record goes into the open round (tagged with the
+ * id it was written under) and the would-be round is kept aside with `mergedInto`. Joins written to
+ * that id follow it. If an older Worker settled either round on its own (a settlement without m=1),
+ * the merge is undone, so nobody is ever paid twice or left out.
  */
 export function buildRounds(sigs, txs, escrowAta, escrow = null) {
   const rounds = new Map()
+  const unmerge = (child) => {
+    const target = rounds.get(child.mergedInto)
+    if (target) {
+      target.entries = target.entries.filter((e) => e.from !== child.id)
+      target.late = target.late.filter((e) => e.from !== child.id)
+    }
+    delete child.mergedInto
+  }
+  const enter = (r, record) => {
+    // After the cutoff, or a second stake from the same wallet: not entered, refunded at settlement.
+    if (record.at > r.lock || r.entries.some((e) => e.player === record.player)) {
+      if (!r.settled) r.late.push(record)
+      return
+    }
+    r.entries.push(record)
+  }
   const chronological = [...sigs].filter((s) => !s.err).reverse()
   for (const s of chronological) {
     for (const text of memosOf(s.memo)) {
@@ -189,6 +220,8 @@ export function buildRounds(sigs, txs, escrowAta, escrow = null) {
       if (m.kind === 'paid' || m.kind === 'refund') {
         const r = rounds.get(m.id)
         if (r) {
+          if (r.mergedInto) unmerge(r)
+          else if (!m.mergeAware) for (const child of rounds.values()) if (child.mergedInto === r.id) unmerge(child)
           r.settled = { kind: m.kind, priceUsd: m.priceUsd ?? null, winners: m.winners ?? [], signature: s.signature }
         }
         continue
@@ -201,6 +234,17 @@ export function buildRounds(sigs, txs, escrowAta, escrow = null) {
       if (m.kind === 'new') {
         if (rounds.has(m.id)) continue
         if (m.end - at > MAX_ROUND_S || m.lock <= at) continue
+        const open = [...rounds.values()]
+          .filter(
+            (x) =>
+              x.circleId === m.circleId &&
+              !x.mergedInto &&
+              !x.settled &&
+              x.asset === m.asset &&
+              x.coin === m.coin &&
+              at < x.lock,
+          )
+          .sort((a, b) => a.createdAt - b.createdAt)[0]
         rounds.set(m.id, {
           id: m.id,
           circleId: m.circleId,
@@ -213,10 +257,18 @@ export function buildRounds(sigs, txs, escrowAta, escrow = null) {
           entries: [],
           late: [],
           settled: null,
+          ...(open ? { mergedInto: open.id } : {}),
         })
       }
       const r = rounds.get(m.id)
       if (!r) continue
+      if (r.mergedInto && rounds.get(r.mergedInto)?.settled) {
+        // A stake written to a merged id after the open round was already paid: it was not in that
+        // pot, so the id stands on its own again with only the stakes that came later.
+        delete r.mergedInto
+        r.entries = []
+        r.late = []
+      }
       const limits = COINS[r.coin]
       if (stake.amountRaw < limits.min || stake.amountRaw > limits.max) continue
       const record = {
@@ -227,15 +279,20 @@ export function buildRounds(sigs, txs, escrowAta, escrow = null) {
         signature: s.signature,
         at,
       }
-      // After the cutoff, or a second stake from the same wallet: not entered, refunded at settlement.
-      if (at > r.lock || r.entries.some((e) => e.player === stake.player)) {
-        if (!r.settled) r.late.push(record)
-        continue
-      }
-      r.entries.push(record)
+      enter(r, record)
+      const target = r.mergedInto ? rounds.get(r.mergedInto) : null
+      if (target && !target.settled) enter(target, { ...record, from: r.id })
     }
   }
-  return [...rounds.values()]
+  return [...rounds.values()].filter((r) => !r.mergedInto)
+}
+
+/** The open round of a Circle (entries still allowed), oldest first, or null. */
+export function openRoundOf(rounds, circleId, nowS) {
+  return (
+    rounds.filter((r) => r.circleId === circleId && entryOpen(r, nowS)).sort((a, b) => a.createdAt - b.createdAt)[0] ??
+    null
+  )
 }
 
 /**
@@ -294,6 +351,48 @@ export function publicRound(r, now) {
     })),
     late: (r.late ?? []).length,
     settled: r.settled,
+    result: resultOf(r),
+  }
+}
+
+/**
+ * What the result screen shows once a round is settled: the final price, each winner with their
+ * guess and payout, or why the stake came back. Null while the round runs.
+ */
+export function resultOf(r) {
+  if (!r.settled) return null
+  const coin = r.coin ?? 'usdc'
+  const scale = 10 ** COINS[coin].decimals
+  const pot = r.entries.reduce((a, e) => a + e.amountRaw, 0n)
+  if (r.settled.kind === 'refund' || r.entries.length < 2) {
+    const e = r.entries[0]
+    return {
+      kind: 'refund',
+      reason: 'solo',
+      priceUsd: r.settled.priceUsd ?? null,
+      winners: [],
+      refunds: e ? [{ player: e.player, guess: e.guess, amount: Number(e.amountRaw) / scale }] : [],
+      pot: Number(pot) / scale,
+      signature: r.settled.signature,
+    }
+  }
+  const px = r.settled.priceUsd
+  const named = new Set(r.settled.winners)
+  const winners = r.entries.filter((e) => named.has(e.player))
+  const share = winners.length ? pot / BigInt(winners.length) : 0n
+  const rest = pot - share * BigInt(winners.length || 1)
+  return {
+    kind: 'paid',
+    reason: winners.length > 1 ? 'tie' : 'closest',
+    priceUsd: typeof px === 'number' && Number.isFinite(px) ? px : null,
+    winners: winners.map((w, i) => ({
+      player: w.player,
+      guess: w.guess,
+      amount: Number(share + (i === 0 && winners.length ? rest : 0n)) / scale,
+    })),
+    refunds: [],
+    pot: Number(pot) / scale,
+    signature: r.settled.signature,
   }
 }
 
@@ -566,10 +665,11 @@ export async function settleDue(env, deps = {}) {
       const px = await priceAt(env, deps, r.coingeckoId, r.end, nowS).catch(() => null)
       if (!px) continue
       const d = decide(r, px)
+      // m=1: this Worker settles merged rounds as one pot (see buildRounds).
       const memo =
         d.kind === 'refund'
-          ? `${PRED_PREFIX} refund id=${r.id}`
-          : `${PRED_PREFIX} paid id=${r.id} px=${px} w=${d.payouts.map((p) => p.player).join(',')}`
+          ? `${PRED_PREFIX} refund id=${r.id} m=1`
+          : `${PRED_PREFIX} paid id=${r.id} px=${px} w=${d.payouts.map((p) => p.player).join(',')} m=1`
       const { value } = await rpc(env, deps, 'getLatestBlockhash', [{ commitment: 'confirmed' }])
       const msg = buildPayoutMessage({
         escrow: s.address,
@@ -594,7 +694,10 @@ export async function settleDue(env, deps = {}) {
   }
 }
 
-/** HTTP: GET /pred/config, GET /pred/rounds?c=<circleId>. */
+/**
+ * HTTP: GET /pred/config, GET /pred/rounds?c=<circleId>, GET /pred/round?id=<roundId> (can a stake
+ * still enter), GET /pred/round?c=<circleId> (can a new round start), GET /pred/open?c=<id,id,...>.
+ */
 export async function handlePred(url, env, deps, json) {
   const s = await signer(env.PRED_ESCROW_SECRET).catch(() => null)
   if (url.pathname === '/pred/config') {
@@ -611,6 +714,39 @@ export async function handlePred(url, env, deps, json) {
       defaultCoin: 'sol',
       entryMarginS: ENTRY_MARGIN_S,
       assets: ASSETS,
+      durationsS: DURATIONS_S,
+      onePerCircle: true,
+    })
+  }
+  if (url.pathname === '/pred/round' && !url.searchParams.get('id') && url.searchParams.get('c')) {
+    // Asked right before starting a round: a Circle has one open round at a time, so a phone that
+    // finds one joins it instead of starting a second pot.
+    if (!s) return json(503, { error: 'Prediction rounds are not set up on this server' })
+    const c = url.searchParams.get('c') ?? ''
+    if (!CIRCLE_RE.test(c)) return json(400, { error: 'Missing circle id' })
+    const { rounds } = await loadRounds(env, { ...deps, escrow: s.address })
+    const now = Math.floor((deps.now ?? Date.now)() / 1000)
+    const open = openRoundOf(rounds, c, now)
+    return json(open ? 409 : 200, {
+      canStart: !open,
+      openRound: open ? publicRound(open, now) : null,
+      ...(open ? { error: 'A prediction is already open in this Circle. Join it instead.' } : {}),
+    })
+  }
+  if (url.pathname === '/pred/open') {
+    // Open rounds across several Circles in one call (new-round alerts on the phone).
+    if (!s) return json(503, { error: 'Prediction rounds are not set up on this server' })
+    const ids = [...new Set((url.searchParams.get('c') ?? '').split(',').filter(Boolean))]
+    if (!ids.length || ids.length > 50 || !ids.every((c) => CIRCLE_RE.test(c)))
+      return json(400, { error: 'Missing circle ids' })
+    const { rounds } = await loadRounds(env, { ...deps, escrow: s.address })
+    const now = Math.floor((deps.now ?? Date.now)() / 1000)
+    const want = new Set(ids)
+    return json(200, {
+      rounds: rounds
+        .filter((r) => want.has(r.circleId) && entryOpen(r, now))
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((r) => publicRound(r, now)),
     })
   }
   if (url.pathname === '/pred/round') {

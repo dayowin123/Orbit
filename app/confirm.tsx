@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Linking, Pressable } from 'react-native'
@@ -18,11 +19,12 @@ import {
 import { balanceProblem, CoinOption, coinStates, pickDefaultCoin } from '@/lib/coin-pick'
 import { TransferRequest, useTokenTransfer } from '@/services/pay'
 import { speak } from '@/services/tts'
+import { markRoundPaid } from '@/services/storage'
 import { amountForRound, recipientForRound, toBaseUnits } from '@/lib/circle/rounds'
 import { buildMemo } from '@/lib/memo'
 import { isValidAddress, shortAddress } from '@/lib/address'
 import { COINGECKO_ATTRIBUTION, explorerTxUrl } from '@/lib/config'
-import { formatUsd, usdPrice } from '@/lib/pricing'
+import { formatUsd, formatUsdCents, usdPrice } from '@/lib/pricing'
 import { amountForUsd, isPriceStale, isQuoteExpired, priceLabel, Quote, VOLATILE_BUFFER_BPS } from '@/lib/quote'
 import { deploymentOf, getPayToken, isPayable, PayTokenSymbol, tokensFor } from '@/lib/tokens'
 import { friendlyError } from '@/lib/net-errors'
@@ -90,6 +92,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
   const { circles } = useCircles()
   const { labels } = useLabels()
   const transfer = useTokenTransfer()
+  const qc = useQueryClient()
   const circle = circles.find((c) => c.id === p.circleId)
   const round = Number(p.round)
   const share = circle && round >= 1 ? amountForRound(circle, round) : null
@@ -179,7 +182,11 @@ function Contribute({ p, me }: { p: Params; me: string }) {
       const res = await transfer(req)
       setSignature(res.signature)
       setPending(res.status === 'pending')
+      // Home's Pay now row goes away at once; the chain read confirms it.
+      await markRoundPaid(circle.id, round, me, res.signature).catch(() => null)
+      qc.invalidateQueries({ queryKey: ['paid-marks'] })
       payments.refetch()
+      setTimeout(() => qc.invalidateQueries({ queryKey: ['payments', circle.id] }), 6000)
       if (p.speak === '1') say(`Done. You paid your ${share} dollar share in ${token} to ${recipientName}.`)
     } catch (e) {
       setLocked(null)
@@ -197,7 +204,7 @@ function Contribute({ p, me }: { p: Params; me: string }) {
           <Muted>
             {circle.name} · round {round} · to {recipientName}
           </Muted>
-          <Display>{formatUsd(share ?? 0)}</Display>
+          <Display>{formatUsdCents(share ?? 0)}</Display>
           <Muted>Your share, set in US dollars. Pay it in a coin you hold:</Muted>
           <Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start', gap: 8 }}>
             {states.map((t) => {

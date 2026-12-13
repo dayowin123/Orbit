@@ -3,7 +3,9 @@
  * Teza8 is mainnet-only: settings saved by older builds may carry `network: 'devnet'` (or a
  * `widgetCoin` from the build that had a coin picker, or `liveCharts` from the build where live
  * Home charts were optional, or `nudges` from the build that had a Smart nudges switch: smart nudges
- * are now always on); these are dropped on load. Circles saved as
+ * are now always on; or, since round 13, `notifications`, `moneyAlerts`, `widgetShowBalance` and
+ * `widgetShowCircle`: notifications and the widget's balance and Circle tiles are always on); these
+ * are dropped on load. Circles saved as
  * 'devnet' move to mainnet, and Circles of the retired Test network (ids ending in "test") are dropped.
  */
 import type { Circle } from './circle/types'
@@ -13,7 +15,6 @@ import { AVATAR_COUNT } from './avatars'
 /** All values are shown in US dollars by default; the converter supports other currencies. */
 export interface Settings {
   proxyUrl: string
-  notifications: boolean
   /** Read assistant replies aloud with the natural voice from the proxy (Workers AI). */
   voiceReplies: boolean
   /** What Teza8 calls the user ("Good evening, bromo981"). Empty = no name. */
@@ -22,12 +23,6 @@ export interface Settings {
   avatarId: number | null
   /** The one-time "What should we call you?" prompt was answered or skipped. */
   namePrompted: boolean
-  /** Home-screen widget: show the wallet balance tile on the large layout. */
-  widgetShowBalance: boolean
-  /** Home-screen widget: show the Circle tile on the large layout. */
-  widgetShowCircle: boolean
-  /** "Money received" alerts when the wallet's SOL or token balance goes up (any sender). */
-  moneyAlerts: boolean
 }
 
 export const MAX_NAME_LENGTH = 24
@@ -48,15 +43,11 @@ export function migrateSettings(stored: unknown, defaults: Settings): Settings {
   const avatar = s.avatarId
   return {
     proxyUrl: typeof s.proxyUrl === 'string' && s.proxyUrl ? s.proxyUrl : defaults.proxyUrl,
-    notifications: typeof s.notifications === 'boolean' ? s.notifications : defaults.notifications,
     voiceReplies: typeof s.voiceReplies === 'boolean' ? s.voiceReplies : defaults.voiceReplies,
     name: cleanName(s.name),
     avatarId:
       typeof avatar === 'number' && Number.isInteger(avatar) && avatar >= 0 && avatar < AVATAR_COUNT ? avatar : null,
     namePrompted: typeof s.namePrompted === 'boolean' ? s.namePrompted : defaults.namePrompted,
-    widgetShowBalance: typeof s.widgetShowBalance === 'boolean' ? s.widgetShowBalance : defaults.widgetShowBalance,
-    widgetShowCircle: typeof s.widgetShowCircle === 'boolean' ? s.widgetShowCircle : defaults.widgetShowCircle,
-    moneyAlerts: typeof s.moneyAlerts === 'boolean' ? s.moneyAlerts : defaults.moneyAlerts,
   }
 }
 

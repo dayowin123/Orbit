@@ -8,9 +8,10 @@
  *   GET  /ai/tts?text=...&voice=...       -> audio/mpeg (so the app can stream it by URL)
  *
  * The model can call CoinGecko tools (run here, through the same allowlist + cache as
- * /api/v3) and two app actions (pay_circle, send_token). App actions are returned to the
- * phone, which always shows its confirm screen and asks the wallet to sign. Nothing here
- * can move money.
+ * /api/v3) and app actions (navigate, create_circle, pay_circle, send_token, move_to_teza8,
+ * start_prediction, join_prediction). App actions are returned to the phone, which shows a
+ * confirm card or its confirm screen first and asks the wallet to sign anything that moves
+ * money. Nothing here can move money.
  */
 
 export const CHAT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
@@ -32,10 +33,10 @@ export const TTS_VOICES = [
 export const DEFAULT_VOICE = 'asteria'
 
 export const LIMITS = {
-  maxBodyBytes: 40_000,
+  maxBodyBytes: 60_000,
   maxMessages: 20,
   maxMessageChars: 1200,
-  maxContextChars: 14000,
+  maxContextChars: 24000,
   maxTtsChars: 600,
   maxToolCalls: 3,
   chatPerMinute: 12,
@@ -85,7 +86,38 @@ export function sanitizeContext(raw) {
 
 // ---------- tools ----------
 
-export const APP_ACTIONS = ['pay_circle', 'send_token']
+export const APP_ACTIONS = [
+  'pay_circle',
+  'send_token',
+  'navigate',
+  'create_circle',
+  'move_to_teza8',
+  'start_prediction',
+  'join_prediction',
+]
+
+/** Screens Ask can open. The app maps each to its route. */
+export const SCREENS = [
+  'home',
+  'discover',
+  'circles',
+  'circle',
+  'new_circle',
+  'wallet',
+  'ask',
+  'settings',
+  'profile',
+  'convert',
+  'prices',
+  'activity',
+  'receive',
+  'send',
+  'topup',
+  'scan',
+  'wallet_backup',
+]
+export const PRED_DURATIONS = ['5m', '15m', '1h', '2h', '4h', '24h']
+export const CHAT_TEMPERATURE = 0.6
 
 export const TOOLS = [
   {
@@ -157,6 +189,73 @@ export const TOOLS = [
         to: { type: 'string', description: 'Contact name' },
       },
       required: ['amount', 'token', 'to'],
+    },
+  },
+  {
+    name: 'navigate',
+    description:
+      'Open a screen in the app. Use when the user asks to open, show or go to something (their wallet, Circles, a Circle by name, settings, convert, prices, activity, receive, top up, scan, profile).',
+    parameters: {
+      type: 'object',
+      properties: {
+        screen: { type: 'string', enum: SCREENS, description: 'Which screen' },
+        circle: { type: 'string', description: 'Circle name, when screen is circle' },
+      },
+      required: ['screen'],
+    },
+  },
+  {
+    name: 'create_circle',
+    description:
+      'Set up a new savings Circle. The app shows a confirm card first. Only call when the user asks to create or start a Circle.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Circle name' },
+        amountUsd: { type: 'number', description: 'Dollar share each member pays per round' },
+        frequency: { type: 'string', enum: ['weekly', 'biweekly'], description: 'weekly or every 2 weeks' },
+      },
+      required: ['name', 'amountUsd'],
+    },
+  },
+  {
+    name: 'move_to_teza8',
+    description:
+      "Move SOL or USDC from the user's Phantom wallet into their Teza8 Wallet. The app shows a confirm card, then Phantom asks the user to approve.",
+    parameters: {
+      type: 'object',
+      properties: {
+        amount: { type: 'number', description: 'Amount of the token' },
+        token: { type: 'string', enum: ['SOL', 'USDC'] },
+      },
+      required: ['token'],
+    },
+  },
+  {
+    name: 'start_prediction',
+    description:
+      "Start a price prediction (closest guess takes the pot) in one of the user's Circles. If that Circle already has an open prediction the app joins it instead. The app shows a confirm card first.",
+    parameters: {
+      type: 'object',
+      properties: {
+        circle: { type: 'string', description: 'Circle name' },
+        asset: { type: 'string', enum: ['btc', 'sol'] },
+        duration: { type: 'string', enum: PRED_DURATIONS },
+        guessUsd: { type: 'number', description: "The user's price guess in dollars, if they gave one" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'join_prediction',
+    description: "Join the open prediction in one of the user's Circles. The app shows a confirm card first.",
+    parameters: {
+      type: 'object',
+      properties: {
+        circle: { type: 'string', description: 'Circle name' },
+        guessUsd: { type: 'number', description: "The user's price guess in dollars, if they gave one" },
+      },
+      required: [],
     },
   },
 ]
@@ -232,6 +331,71 @@ export function toAppAction(call) {
     if (typeof a.circle === 'string' && a.circle.trim()) action.circle = a.circle.trim().slice(0, 60)
     if (typeof a.token === 'string' && SYMBOL_RE.test(a.token.trim())) action.token = a.token.trim().replace(/^\$/, '')
     return action
+  }
+  const circleName = typeof a.circle === 'string' && a.circle.trim() ? a.circle.trim().slice(0, 60) : null
+  const guess = typeof a.guessUsd === 'string' ? Number(a.guessUsd) : a.guessUsd
+  const goodGuess = typeof guess === 'number' && Number.isFinite(guess) && guess > 0 && guess < 1e9
+  if (call.name === 'navigate') {
+    const screen =
+      typeof a.screen === 'string'
+        ? a.screen
+            .trim()
+            .toLowerCase()
+            .replace(/[\s-]+/g, '_')
+        : ''
+    if (!SCREENS.includes(screen)) return null
+    return circleName && screen === 'circle'
+      ? { type: 'navigate', screen, circle: circleName }
+      : { type: 'navigate', screen }
+  }
+  if (call.name === 'create_circle') {
+    const name =
+      typeof a.name === 'string'
+        ? a.name
+            .replace(/[\u0000-\u001f<>]/g, '')
+            .trim()
+            .slice(0, 40)
+        : ''
+    const amountUsd = typeof a.amountUsd === 'string' ? Number(a.amountUsd.replace(/^\$/, '')) : a.amountUsd
+    if (!name || typeof amountUsd !== 'number' || !Number.isFinite(amountUsd) || amountUsd < 0.01 || amountUsd > 1e6)
+      return null
+    const f = String(a.frequency ?? 'weekly').toLowerCase()
+    return {
+      type: 'create_circle',
+      name,
+      amountUsd: Math.round(amountUsd * 100) / 100,
+      cadence: /bi|2|two|fortnight/.test(f) ? 'biweekly' : 'weekly',
+    }
+  }
+  if (call.name === 'move_to_teza8') {
+    const token = typeof a.token === 'string' ? a.token.trim().replace(/^\$/, '').toUpperCase() : 'SOL'
+    if (token !== 'SOL' && token !== 'USDC') return null
+    const amount = typeof a.amount === 'string' ? Number(a.amount) : a.amount
+    const out = { type: 'move_to_teza8', token }
+    if (amount !== undefined && amount !== null) {
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1e9) return null
+      return { type: 'move_to_teza8', amount, token }
+    }
+    return out
+  }
+  if (call.name === 'start_prediction') {
+    const out = { type: 'start_prediction' }
+    const asset = String(a.asset ?? '').toLowerCase()
+    if (asset === 'btc' || asset === 'bitcoin') out.asset = 'btc'
+    else if (asset === 'sol' || asset === 'solana') out.asset = 'sol'
+    const d = String(a.duration ?? '')
+      .toLowerCase()
+      .replace(/\s+/g, '')
+    if (PRED_DURATIONS.includes(d)) out.duration = d
+    if (circleName) out.circle = circleName
+    if (goodGuess) out.guessUsd = guess
+    return out
+  }
+  if (call.name === 'join_prediction') {
+    const out = { type: 'join_prediction' }
+    if (circleName) out.circle = circleName
+    if (goodGuess) out.guessUsd = guess
+    return out
   }
   if (call.name === 'send_token') {
     const amount = typeof a.amount === 'string' ? Number(a.amount) : a.amount
@@ -335,13 +499,16 @@ export function createCoinTools(cg) {
 
 export function systemPrompt(contextJson, now = new Date()) {
   return [
-    'You are Orbit, the voice assistant inside a Solana mobile app for dollar savings Circles (members each pay a fixed US dollar share every round and one member collects the payout) and simple token payments.',
-    'Replies are shown in a chat and read aloud: answer in 1 to 3 short plain sentences. No markdown, no lists, no emoji, no JSON.',
-    'All money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, coin_search). You can look up ANY coin CoinGecko lists, not only the tokens the app can pay with.',
-    "APP CONTEXT below is everything Orbit knows about this user right now: their name (call them by it), wallet balances, every Circle (type, share, payout, schedule, members by name, who has paid this round, how much the user has put in), prediction rounds, price alerts and settings. Answer questions about the app and the user's money only from it, and never say you lack access to something that is in it. If the wallet is not connected, say so and ask them to connect it on the Home tab.",
-    'In a Circle every member pays the same dollar share each round and one member collects the total payout; the order is the members list. Prediction rounds: members stake USDC on a SOL or BTC price and the closest guess wins the whole prize.',
-    'To pay a Circle call pay_circle. To send tokens to a contact call send_token. These only open a confirm screen; the user approves in their wallet. Never say a payment is done.',
-    'Orbit runs on Solana mainnet. Payable tokens: USDC, USDT, SOL, cbBTC, whETH. Be factual, no investment advice.',
+    'You are Teza8, the assistant inside a Solana app where friends save together in dollar Circles (each member pays the same dollar share every round and one member collects the pot), play price predictions, and send money.',
+    'Personality: warm, upbeat and a little playful, like a clever friend who is good with money. Speak naturally and kindly. A light joke is fine when the mood fits. Never stiff, never preachy, never robotic.',
+    'You can answer any question, not only crypto: general knowledge, ideas, how-tos, maths, writing help, small talk. Answer it well and briefly. When it is about the app or their money, use APP CONTEXT.',
+    'Replies are shown in a chat and may be read aloud: usually 1 to 3 short sentences, more only if they ask for detail. Plain text: no markdown, no lists, no emoji, no JSON.',
+    'Money is in US dollars. Never invent prices or market data: for any coin price, market cap, 24h high/low, trend or "how did X do" question call a CoinGecko tool (coin_price, price_history, trending_coins, coin_search). You can look up any coin CoinGecko lists.',
+    "APP CONTEXT below is what the app knows right now: the user's name (use it now and then, not every reply), their Phantom wallet and Teza8 Wallet balances, every Circle with members, who has paid and who is behind this round, upcoming dues, payment history, predictions and recent activity. Treat it as true and never say you cannot see something that is in it. If the wallet is not connected, say so and suggest connecting it on Home.",
+    'Actions: navigate opens a screen; create_circle sets up a Circle; pay_circle pays a Circle share that is due; send_token sends to a contact; move_to_teza8 moves SOL or USDC from Phantom to the Teza8 Wallet; start_prediction starts a prediction in a Circle (or joins the open one); join_prediction joins the open one. Call an action only when the user clearly wants it. The app always shows a confirm card or screen first and the wallet asks for approval, so never say money has moved; say what will happen and that they can confirm.',
+    'Predictions: one open round per Circle, everyone stakes and guesses the price at the end, guesses close halfway, the closest guess takes the whole pot (ties split), a round with only one player returns the stake.',
+    'On opinions about coins or markets, give a real view if asked, grounded in the numbers, and add a short friendly reminder that it is not financial advice. Do not lecture.',
+    'The app runs on Solana mainnet. Payable tokens: USDC, USDT, SOL, cbBTC, whETH.',
     `Today is ${now.toISOString().slice(0, 10)} (UTC).`,
     `APP CONTEXT: ${contextJson}`,
   ].join('\n')
@@ -362,6 +529,13 @@ function looksLikeJson(text) {
 }
 
 function defaultActionReply(action) {
+  if (action.type === 'navigate') return 'Opening that for you.'
+  if (action.type === 'create_circle')
+    return `Here is your new Circle, ${action.name}, at $${action.amountUsd.toFixed(2)} ${action.cadence === 'weekly' ? 'a week' : 'every 2 weeks'}. Tap confirm and it is set up.`
+  if (action.type === 'move_to_teza8')
+    return `Ready to move ${action.amount ? `${action.amount} ` : ''}${action.token} from Phantom to your Teza8 Wallet. Check it and confirm.`
+  if (action.type === 'start_prediction') return 'Prediction lined up. Check the details and confirm to stake.'
+  if (action.type === 'join_prediction') return 'Let us get you in. Add your guess and confirm to stake.'
   if (action.type === 'send')
     return `Okay, sending ${action.amount} ${action.token} to ${action.to}. Please check and confirm on screen.`
   return `Okay, let's pay your Circle${action.circle ? ` ${action.circle}` : ''}${action.token ? ` in ${action.token}` : ''}. Please check and confirm on screen.`
@@ -392,7 +566,12 @@ export function summarizeResults(results) {
  */
 export async function chatTurn({ ai, cg, messages, contextJson, now = new Date() }) {
   const base = [{ role: 'system', content: systemPrompt(contextJson, now) }, ...messages]
-  const first = await ai.run(CHAT_MODEL, { messages: base, tools: TOOLS, max_tokens: 400, temperature: 0.3 })
+  const first = await ai.run(CHAT_MODEL, {
+    messages: base,
+    tools: TOOLS,
+    max_tokens: 450,
+    temperature: CHAT_TEMPERATURE,
+  })
   const calls = extractToolCalls(first).slice(0, LIMITS.maxToolCalls)
 
   const appCall = calls.find((c) => APP_ACTIONS.includes(c.name))
@@ -400,7 +579,12 @@ export async function chatTurn({ ai, cg, messages, contextJson, now = new Date()
     const action = toAppAction(appCall)
     if (!action)
       return {
-        reply: 'I need the amount, the token and who to send it to.',
+        reply:
+          appCall.name === 'send_token'
+            ? 'I need the amount, the token and who to send it to.'
+            : appCall.name === 'create_circle'
+              ? 'Happy to set that up. What should the Circle be called, and how many dollars each round?'
+              : 'I could not line that up. Tell me a bit more and I will try again.',
         action: null,
         usedCoinGecko: false,
         coins: [],
@@ -413,7 +597,7 @@ export async function chatTurn({ ai, cg, messages, contextJson, now = new Date()
   if (!coinCalls.length) {
     const text = looksLikeJson(first?.response) ? '' : cleanReply(first?.response)
     return {
-      reply: text || "Sorry, I didn't catch that. Ask me about prices, your wallet or your Circles.",
+      reply: text || 'Hmm, I lost that one. Say it again?',
       action: null,
       usedCoinGecko: false,
       coins: [],
@@ -441,8 +625,8 @@ export async function chatTurn({ ai, cg, messages, contextJson, now = new Date()
           content: `CoinGecko results fetched just now (US dollars): ${JSON.stringify(results).slice(0, 4000)}\nAnswer the user's last message with these numbers in 1 to 3 short plain sentences. Round prices sensibly. Do not output JSON.`,
         },
       ],
-      max_tokens: 300,
-      temperature: 0.3,
+      max_tokens: 350,
+      temperature: CHAT_TEMPERATURE,
     })
     reply = looksLikeJson(second?.response) ? '' : cleanReply(second?.response)
   } catch {}

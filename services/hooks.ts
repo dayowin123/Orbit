@@ -5,7 +5,8 @@ import { useSettings } from '@/components/settings-provider'
 import { CoinGeckoClient } from './coingecko'
 import { loadPortfolio } from './portfolio'
 import { checkGenesis, fetchCirclePayments } from './solana'
-import { loadCircles, loadLabels } from './storage'
+import { loadCircles, loadLabels, loadPaidMarks } from './storage'
+import type { CirclePayment } from '@/lib/chain/payments'
 import { loadCircleMeta } from './circle-sync'
 import { Circle } from '@/lib/circle/types'
 import { SKR_COINGECKO_ID } from '@/lib/config'
@@ -312,4 +313,25 @@ export function useCoinMarkets(coinIds: string[]) {
     refetchInterval: 300_000,
     staleTime: 240_000,
   })
+}
+
+/** Rounds this phone just paid (optimistic, until the chain shows the payment). */
+export function usePaidMarks() {
+  const q = useQuery({ queryKey: ['paid-marks'], queryFn: loadPaidMarks, staleTime: 30_000 })
+  return q.data ?? []
+}
+
+/** Chain payments of several Circles at once (shares the ['payments', id] cache with each Circle). */
+export function useCirclesPayments(circles: Circle[]) {
+  const qs = useQueries({
+    queries: circles.map((c) => ({
+      queryKey: ['payments', c.id],
+      queryFn: () => fetchCirclePayments(c),
+      refetchInterval: 60_000,
+      staleTime: 30_000,
+    })),
+  })
+  const out: Record<string, CirclePayment[] | undefined> = {}
+  circles.forEach((c, i) => (out[c.id] = qs[i]?.data))
+  return out
 }

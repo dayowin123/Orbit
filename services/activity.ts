@@ -94,3 +94,15 @@ export function useActivity(teza8: string | null, phantom: string | null) {
     refreshing: q.isRefetching,
   }
 }
+
+/** The last cached first page of activity (both wallets), for Ask's context. Never hits the network. */
+export async function loadCachedActivity(): Promise<ActivityItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CACHE_KEY)
+    if (!raw) return []
+    const c = JSON.parse(raw) as { page?: ActivityPage }
+    return Array.isArray(c.page?.items) ? c.page!.items : []
+  } catch {
+    return []
+  }
+}

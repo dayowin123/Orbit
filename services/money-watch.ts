@@ -4,7 +4,7 @@ import { appUrl } from '@/lib/deeplink'
 import { balanceIncreases, makeSnapshot, receivedNotice, SOL_KEY } from '@/lib/balances'
 import { KNOWN_MINT_IDS } from '@/lib/config'
 import { getConnection, getHoldings } from './solana'
-import { loadBalanceSnapshot, loadSettings, loadWalletAddress, saveBalanceSnapshot } from './storage'
+import { loadBalanceSnapshot, loadWalletAddress, saveBalanceSnapshot } from './storage'
 
 /**
  * "Money received": reads the connected wallet's SOL and SPL token balances (same RPC read as the
@@ -38,8 +38,8 @@ async function run(): Promise<number> {
   const prev = await loadBalanceSnapshot()
   const increases = balanceIncreases(prev, next)
   await saveBalanceSnapshot(next)
-  const settings = await loadSettings()
-  if (!settings.moneyAlerts || !increases.length) return 0
+  // Money received alerts are always on (no switch since round 13).
+  if (!increases.length) return 0
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(MONEY_CHANNEL, {
       name: 'Money received',

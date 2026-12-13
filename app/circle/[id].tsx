@@ -27,6 +27,9 @@ import { Avatar } from '@/components/avatar'
 import { LivelyAvatar } from '@/components/motion'
 import { Icon } from '@/components/icon'
 import { PredictionRounds } from '@/components/prediction-rounds'
+import { PredictionBanner } from '@/components/prediction-banner'
+import { useSignText } from '@/services/wallet'
+import { isRoundPaid } from '@/lib/circle/paid-marks'
 import { useProfile } from '@/services/profile'
 import { useSettings } from '@/components/settings-provider'
 import { colors, space } from '@/constants/theme'
@@ -36,6 +39,7 @@ import {
   useCircles,
   useLabels,
   useMarket,
+  usePaidMarks,
   usePriceHistories,
   useWalletAddress,
 } from '@/services/hooks'
@@ -58,7 +62,17 @@ import { getPayToken } from '@/lib/tokens'
 import { friendlyError } from '@/lib/net-errors'
 
 export default function CircleScreen() {
-  const { id, share } = useLocalSearchParams<{ id: string; share?: string }>()
+  const params = useLocalSearchParams<{
+    id: string
+    share?: string
+    tab?: string
+    round?: string
+    pact?: string
+    pa?: string
+    pd?: string
+    pg?: string
+  }>()
+  const { id, share } = params
   const router = useRouter()
   const { circles, refresh } = useCircles()
   const { labels, refresh: refreshLabels } = useLabels()
@@ -73,7 +87,18 @@ export default function CircleScreen() {
   const [addBusy, setAddBusy] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
-  const [tab, setTab] = useState<'members' | 'schedule' | 'payments' | 'predict'>('members')
+  const wantsPredict = params.tab === 'predict' || !!params.pact
+  const [picked, setTab] = useState<'members' | 'schedule' | 'payments' | 'predict' | null>(null)
+  // A prediction alert or Ask can open this screen again with ?tab=predict: switch to it.
+  const paramKey = `${params.tab ?? ''}|${params.round ?? ''}|${params.pact ?? ''}`
+  const [seenKey, setSeenKey] = useState(paramKey)
+  if (seenKey !== paramKey) {
+    setSeenKey(paramKey)
+    setTab(null)
+  }
+  const tab = picked ?? (wantsPredict ? 'predict' : 'members')
+  const marks = usePaidMarks()
+  const signText = useSignText()
   const [inviteOpen, setShowInvite] = useState<boolean | null>(null)
   const [showActivity, setShowActivity] = useState(false)
   const market = useMarket()
@@ -170,14 +195,14 @@ export default function CircleScreen() {
   const confirmRemove = () =>
     Alert.alert(
       'Delete this Circle?',
-      'It is removed from this phone for good and will not come back when Teza8 syncs. Payments on chain are unaffected. To see it again, join from an invite.',
+      'It is removed for good and will not come back, even after clearing app data. Your wallet signs a short message to record it (no fee). Payments on chain are unaffected. To see it again, join from an invite.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            await deleteCircleOnPhone(circle.id)
+            await deleteCircleOnPhone(circle.id, { address: me, sign: signText })
             refresh()
             refreshMeta()
             if (router.canGoBack()) router.back()
@@ -199,7 +224,12 @@ export default function CircleScreen() {
   const paidBy = new Map(status.paid.map((p) => [p.payer, p]))
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/circles'))
   const paidCount = status.paid.length
-  const nowCard = nowAction(circle, payments.data, me, (a) => (a === me ? 'you' : name(a)))
+  const rawNow = nowAction(circle, payments.data, me, (a) => (a === me ? 'you' : name(a)))
+  // Paid moments ago on this phone: the chain read has not caught up yet.
+  const nowCard =
+    rawNow.kind === 'pay' && me && isRoundPaid(circle.id, rawNow.round, me, payments.data, marks)
+      ? { ...rawNow, kind: 'paid' as const, title: 'Paid. Confirming on chain', detail: rawNow.detail, chip: 'Paid' }
+      : rawNow
   const lastEdit = shared?.activity.filter((x) => x.kind === 'edit').pop()
   const showInvite = inviteOpen ?? waiting
   const shareInvite = () =>
@@ -246,11 +276,11 @@ export default function CircleScreen() {
       <Row style={{ gap: space.sm, alignItems: 'stretch' }}>
         <Card style={c.tile}>
           <Label>Share</Label>
-          <Text style={c.tileValue}>{shareUsd > 0 ? formatUsd(shareUsd) : 'Not set'}</Text>
+          <Text style={c.tileValue}>{shareUsd > 0 ? usdCents(shareUsd) : 'Not set'}</Text>
         </Card>
         <Card style={c.tile}>
           <Label>Pot</Label>
-          <Text style={c.tileValue}>{shareUsd > 0 ? formatUsd(summary.contributedUsd) : '—'}</Text>
+          <Text style={c.tileValue}>{shareUsd > 0 ? usdCents(summary.contributedUsd) : '—'}</Text>
           {!waiting && info.stage === 'active' && shareUsd > 0 ? (
             <ProgressBar
               value={owed ? paidCount / owed : 0}
@@ -269,6 +299,10 @@ export default function CircleScreen() {
           </Text>
         </Card>
       </Row>
+
+      {tab !== 'predict' ? (
+        <PredictionBanner circles={circles} me={me} circleId={circle.id} onOpen={() => setTab('predict')} />
+      ) : null}
 
       <Segmented
         options={[
@@ -436,7 +470,24 @@ export default function CircleScreen() {
         )
       ) : null}
 
-      {tab === 'predict' ? <PredictionRounds circleId={circle.id} me={me} name={name} /> : null}
+      {tab === 'predict' ? (
+        <PredictionRounds
+          circleId={circle.id}
+          me={me}
+          name={name}
+          focusRound={params.round}
+          prefill={
+            params.pact === 'new' || params.pact === 'join'
+              ? {
+                  action: params.pact,
+                  asset: params.pa === 'sol' || params.pa === 'btc' ? params.pa : undefined,
+                  duration: params.pd,
+                  guess: params.pg,
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       {/* Invite (open by default while waiting for members) */}
       <Collapsible title="Invite" open={showInvite} onToggle={() => setShowInvite(!showInvite)}>

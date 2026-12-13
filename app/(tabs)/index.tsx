@@ -13,12 +13,16 @@ import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { colors, radius, space } from '@/constants/theme'
 import {
   useCircles,
+  useCirclesPayments,
   useCoinMarkets,
   useMarket,
+  usePaidMarks,
   usePortfolio,
   useStripMarkets,
   useWalletAddress,
 } from '@/services/hooks'
+import { PredictionBanner } from '@/components/prediction-banner'
+import { isRoundPaid } from '@/lib/circle/paid-marks'
 import { WalletCard } from '@/components/wallet-card'
 import { RollingPrice } from '@/components/rolling-price'
 import { useProfile } from '@/services/profile'
@@ -70,7 +74,14 @@ export default function HomeScreen() {
   const strip = useStripMarkets()
   const { circles } = useCircles()
   const hello = useGreeting(profile.name)
-  const events = address ? upcomingCircleEvents(circles, address) : []
+  const paymentsById = useCirclesPayments(address ? circles.filter((c) => c.members.includes(address)) : [])
+  const marks = usePaidMarks()
+  // A share already paid (seen on chain, or signed moments ago on this phone) drops off the list.
+  const events = address
+    ? upcomingCircleEvents(circles, address).filter(
+        (ev) => ev.kind !== 'pay' || !isRoundPaid(ev.circleId, ev.round, address, paymentsById[ev.circleId], marks),
+      )
+    : []
   const payMarkets = useCoinMarkets(tokensFor().map((t) => t.coingeckoId))
   const payIcons = new Map((payMarkets.data ?? []).map((m) => [m.id, m.image]))
 
@@ -126,6 +137,8 @@ export default function HomeScreen() {
             <Action icon="ask" label="Ask" onPress={() => router.push('/voice')} />
           </Row>
         </Reveal>
+
+        <PredictionBanner circles={circles} me={address} />
 
         <Reveal index={3}>
           <MarketsStrip />

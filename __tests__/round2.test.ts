@@ -9,14 +9,10 @@ import { keys } from './fixtures'
 
 const DEFAULTS: Settings = {
   proxyUrl: 'https://proxy.example',
-  notifications: true,
   voiceReplies: true,
   name: '',
   avatarId: null,
   namePrompted: false,
-  widgetShowBalance: true,
-  widgetShowCircle: true,
-  moneyAlerts: true,
 }
 
 describe('mainnet only', () => {
@@ -38,12 +34,11 @@ describe('mainnet only', () => {
       },
       DEFAULTS,
     )
+    // notifications and the widget tiles are always on since round 13: their old switches are dropped
     expect(s).toEqual({
       ...DEFAULTS,
       proxyUrl: 'https://mine.dev',
-      notifications: false,
       voiceReplies: false,
-      widgetShowBalance: false,
     })
     expect(s).not.toHaveProperty('network')
     expect(s).not.toHaveProperty('widgetCoin')

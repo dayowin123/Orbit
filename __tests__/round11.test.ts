@@ -201,19 +201,16 @@ describe('Ask conversation extras', () => {
 describe('settings: smart nudges always on', () => {
   const DEFAULTS: Settings = {
     proxyUrl: 'https://proxy.example',
-    notifications: true,
     voiceReplies: true,
     name: '',
     avatarId: null,
     namePrompted: false,
-    widgetShowBalance: true,
-    widgetShowCircle: true,
-    moneyAlerts: true,
   }
   it('drops a stored nudges:false (no switch any more)', () => {
     const s = migrateSettings({ nudges: false, notifications: false }, DEFAULTS)
     expect('nudges' in s).toBe(false)
-    expect(s.notifications).toBe(false)
+    // the notification switch went in round 13 (always on)
+    expect('notifications' in s).toBe(false)
   })
 })
 

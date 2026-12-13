@@ -11,6 +11,7 @@ import { syncCircles } from './circle-sync'
 import { checkMoneyReceived } from './money-watch'
 import { formatUsd } from '@/lib/pricing'
 import { shouldRunCheck } from '@/lib/throttle'
+import { checkNewPredictions } from './predict-watch'
 
 export const BACKGROUND_TASK = 'orbit-circle-watch'
 
@@ -25,6 +26,8 @@ TaskManager.defineTask(BACKGROUND_TASK, async () => {
     // New Circles this wallet was added to, and members who joined, become notifications.
     await syncCircles(await loadWalletAddress()).catch(() => 0)
     await checkNewPayments().catch(() => 0)
+    // "New prediction in Family: BTC in 5 min": open rounds in the user's Circles.
+    await checkNewPredictions().catch(() => 0)
     // "+0.005 SOL just landed": any increase in the wallet's SOL or token balances.
     await checkMoneyReceived().catch(() => 0)
     await checkAlerts().catch(() => 0)

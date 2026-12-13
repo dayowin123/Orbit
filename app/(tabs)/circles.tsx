@@ -25,8 +25,9 @@ import { useSettings } from '@/components/settings-provider'
 import { cadenceLabel, circleSummary } from '@/lib/circle/summary'
 import { nowAction } from '@/lib/circle/now'
 import { Circle } from '@/lib/circle/types'
-import { formatUsd } from '@/lib/pricing'
+import { formatUsdCents } from '@/lib/pricing'
 import { checkPaymentsAuto } from '@/services/background'
+import { checkNewPredictionsAuto } from '@/services/predict-watch'
 import { shortAddress } from '@/lib/address'
 
 /** Overlapping member avatars (at most 5, then +N). */
@@ -82,7 +83,7 @@ function CircleCard({
             <View style={{ flex: 1, gap: 2 }}>
               <H2 style={{ flexShrink: 1 }}>{circle.name}</H2>
               <Muted>
-                {formatUsd(circle.amountUsd)} · {cadenceLabel(circle.cadence)} · {s.status}
+                {formatUsdCents(circle.amountUsd)} · {cadenceLabel(circle.cadence)} · {s.status}
               </Muted>
             </View>
             <Pill label={now.chip} tint={statusTint} />
@@ -129,7 +130,10 @@ export default function CirclesScreen() {
   const hasCircles = circles.length > 0
   useFocusEffect(
     useCallback(() => {
-      if (hasCircles) checkPaymentsAuto().catch(() => 0)
+      if (hasCircles) {
+        checkPaymentsAuto().catch(() => 0)
+        checkNewPredictionsAuto().catch(() => 0)
+      }
     }, [hasCircles]),
   )
 

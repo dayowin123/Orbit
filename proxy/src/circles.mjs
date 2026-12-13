@@ -10,7 +10,12 @@
  *        Someone who scanned the invite joins. `sig` is their wallet's Ed25519 signature
  *        (base58) of joinMessage(id, address, ts), so nobody can add a wallet they don't hold.
  *   GET  /circles/get?id=<id>      the Circle, its members' public names and its activity
- *   GET  /circles/mine?w=<wallet>  every Circle that wallet is a member of
+ *   GET  /circles/mine?w=<wallet>  every Circle that wallet is a member of (minus the ones it hid),
+ *        plus `hidden`: the ids it hid, so a phone that lost its data keeps them deleted
+ *   POST /circles/hide     { id, address, ts, sig }
+ *        The user deleted (or left) a Circle on their phone. `sig` signs hideMessage(id, address, ts).
+ *        A tombstone keyed by wallet + Circle id keeps it out of /circles/mine, so clearing the app's
+ *        data or reinstalling does not bring it back. Joining again from an invite clears it.
  *
  * Only public data is stored: Circle terms, wallet addresses, display names, avatar numbers.
  * Storage is a Durable Object (SQLite, free plan) in production and a Map in tests.
@@ -27,6 +32,17 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export function joinMessage(id, address, ts) {
   return `Orbit: join Circle ${id} as ${address} at ${ts}`
+}
+
+/** Text the wallet signs to hide (delete) a Circle for itself. The app signs the same string. */
+export function hideMessage(id, address, ts) {
+  return `Teza8: delete Circle ${id} for ${address} at ${ts}`
+}
+
+const MAX_HIDDEN = 200
+async function hiddenOf(store, addr) {
+  const v = await store.get(`h:${addr}`)
+  return Array.isArray(v) ? v : []
 }
 
 export function isAddress(a) {
@@ -243,8 +259,31 @@ export async function join(store, body, nowMs = Date.now()) {
     await store.put(key, rec)
   }
   await indexAdd(store, address, id)
+  // Joining on purpose brings back a Circle this wallet deleted before.
+  const hidden = await hiddenOf(store, address)
+  if (hidden.includes(id))
+    await store.put(
+      `h:${address}`,
+      hidden.filter((x) => x !== id),
+    )
   await setProfile(store, address, body.name, body.avatar)
   return { status: 200, body: await view(store, rec) }
+}
+
+/** The wallet deleted or left a Circle: remember it server side so no restore brings it back. */
+export async function hide(store, body, nowMs = Date.now()) {
+  const id = String(body?.id ?? '')
+  const address = String(body?.address ?? '')
+  const ts = Number(body?.ts)
+  if (!ID_RE.test(id)) return { status: 400, body: { error: 'bad circle id' } }
+  if (!isAddress(address)) return { status: 400, body: { error: 'bad address' } }
+  if (!Number.isInteger(ts) || Math.abs(nowMs / 1000 - ts) > JOIN_WINDOW_S)
+    return { status: 400, body: { error: 'Request expired. Try again.' } }
+  if (!(await verifyWalletSig(address, hideMessage(id, address, ts), String(body?.sig ?? ''))))
+    return { status: 401, body: { error: 'Wallet signature did not match' } }
+  const hidden = await hiddenOf(store, address)
+  if (!hidden.includes(id)) await store.put(`h:${address}`, [...hidden, id].slice(-MAX_HIDDEN))
+  return { status: 200, body: { ok: true, hidden: [...new Set([...hidden, id])].slice(-MAX_HIDDEN) } }
 }
 
 export async function getOne(store, id) {
@@ -257,12 +296,14 @@ export async function getOne(store, id) {
 export async function mine(store, wallet) {
   if (!isAddress(wallet)) return { status: 400, body: { error: 'bad wallet' } }
   const ids = (await store.get(`m:${wallet}`)) ?? []
+  const hidden = await hiddenOf(store, wallet)
   const out = []
   for (const id of ids) {
+    if (hidden.includes(id)) continue
     const rec = await store.get(`c:${id}`)
     if (rec && rec.circle.members.includes(wallet)) out.push(await view(store, rec))
   }
-  return { status: 200, body: { circles: out } }
+  return { status: 200, body: { circles: out, hidden } }
 }
 
 /** Routes one request against a store. Used by the Durable Object and by tests / the Node server. */
@@ -281,6 +322,7 @@ export async function handleCircles(request, store, nowMs = Date.now()) {
       }
       if (url.pathname === '/circles/publish') r = await publish(store, body, nowMs)
       else if (url.pathname === '/circles/join') r = await join(store, body, nowMs)
+      else if (url.pathname === '/circles/hide') r = await hide(store, body, nowMs)
     } else if (request.method === 'GET') {
       if (url.pathname === '/circles/get') r = await getOne(store, url.searchParams.get('id'))
       else if (url.pathname === '/circles/mine') r = await mine(store, url.searchParams.get('w'))

@@ -14,7 +14,6 @@ import { APP_NAME, APP_TAGLINE, DEFAULT_PROXY_URL } from '@/lib/config'
 import { Teza8Wordmark } from '@/components/teza8-logo'
 import { FocusedTeza8Logo } from '@/components/teza8-logo-animated'
 import { Reveal } from '@/components/motion'
-import { Settings } from '@/lib/settings'
 import { shortAddress } from '@/lib/address'
 import { refreshWidget } from '@/widget/update'
 import { requestPinWidget } from '@/widget/pin'
@@ -23,7 +22,6 @@ import { stopSpeaking } from '@/services/tts'
 import { useProfile } from '@/services/profile'
 import { resetWalletConnection } from '@/services/wallet'
 import { POWER_SAVING_HINT } from '@/lib/wallet-errors'
-import { ensureNotificationPermission } from '@/services/notifications'
 import { friendlyError } from '@/lib/net-errors'
 
 const REPO_URL = 'https://github.com/dayowin123/Orbit'
@@ -94,12 +92,6 @@ function SettingsBody() {
       ],
     )
 
-  /** Saves a widget setting, then redraws the widget from the saved values. */
-  const setWidget = async (patch: Partial<Settings>) => {
-    await update(patch)
-    refreshWidget().catch(() => {})
-  }
-
   return (
     <Screen>
       <Reveal index={0}>
@@ -153,38 +145,6 @@ function SettingsBody() {
         </Reveal>
       ) : null}
 
-      <Reveal index={4}>
-        <ListSection title="Notifications">
-          <ListRow
-            icon="bell"
-            title="Circle reminders"
-            subtitle="Payment due, your payout turn, members paid"
-            right={<Toggle value={settings.notifications} onChange={(v) => update({ notifications: v })} />}
-          />
-          <ListRow
-            icon="wallet"
-            title="Money received"
-            subtitle="Tells you when SOL or a token lands in your wallet, from anyone"
-            right={
-              <Toggle
-                value={settings.moneyAlerts}
-                onChange={async (v) => {
-                  await update({ moneyAlerts: v })
-                  if (v) {
-                    const ok = await ensureNotificationPermission().catch(() => false)
-                    if (!ok)
-                      Alert.alert(
-                        'Notifications are off',
-                        'Allow notifications for Teza8 in your phone settings to hear when money lands.',
-                      )
-                  }
-                }}
-              />
-            }
-          />
-        </ListSection>
-      </Reveal>
-
       <Reveal index={5}>
         <ListSection title="Ask Teza8">
           <ListRow
@@ -229,18 +189,6 @@ function SettingsBody() {
                 Alert.alert('Add it from your launcher', 'Long-press the home screen, then Widgets, then Teza8.'),
               )
             }
-          />
-          <ListRow
-            icon="wallet"
-            title="Show balance"
-            subtitle="Large widget"
-            right={<Toggle value={settings.widgetShowBalance} onChange={(v) => setWidget({ widgetShowBalance: v })} />}
-          />
-          <ListRow
-            icon="circles"
-            title="Show Circle"
-            subtitle="Large widget"
-            right={<Toggle value={settings.widgetShowCircle} onChange={(v) => setWidget({ widgetShowCircle: v })} />}
           />
           <ListRow
             icon="refresh"

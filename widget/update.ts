@@ -85,8 +85,9 @@ export async function buildSnapshot(): Promise<WidgetSnapshot> {
   delete old.coinSymbol
   delete old.coinName
   delete old.network
-  snap.showBalance = settings.widgetShowBalance
-  snap.showCircle = settings.widgetShowCircle
+  // The balance and Circle tiles are always shown (no switches since round 13).
+  snap.showBalance = true
+  snap.showCircle = true
   // The small widget shows the next coin of SKR, SOL, BTC, ETH on every update.
   snap.rotation = nextRotation(prev?.rotation)
   const cg = new CoinGeckoClient(settings.proxyUrl)

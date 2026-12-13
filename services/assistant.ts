@@ -1,4 +1,5 @@
 import { Intent, matchContact } from '@/lib/intents'
+import { ASK_SCREENS, pickCircle } from '@/lib/ai'
 import { Circle } from '@/lib/circle/types'
 import { currentRound, daysUntil, nextPayout, payersForRound } from '@/lib/circle/rounds'
 import { formatUsd, spokenUsd, usd24hChange, usdPrice } from '@/lib/pricing'
@@ -19,8 +20,8 @@ export interface AssistantReply {
   text: string
   /** Spoken aloud (plain words, no symbols). */
   speech: string
-  /** Navigation for actions that need confirmation (payments). */
-  navigate?: { pathname: '/confirm' | '/send'; params: Record<string, string> }
+  /** Navigation: payments (always behind a confirm card in Ask) or a screen the user asked for. */
+  navigate?: { pathname: string; params: Record<string, string> }
   usedCoinGecko?: boolean
 }
 
@@ -172,6 +173,20 @@ export async function respond(intent: Intent, ctx: AssistantContext): Promise<As
           },
         },
       }
+    }
+
+    case 'navigate': {
+      if (intent.screen === 'circle' && intent.circle) {
+        const pick = pickCircle(ctx.circles, ctx.address, intent.circle)
+        if ('error' in pick) return say(pick.error)
+        return {
+          ...say(`Opening ${pick.circle.name}.`),
+          navigate: { pathname: `/circle/${pick.circle.id}`, params: {} },
+        }
+      }
+      const path = ASK_SCREENS[intent.screen]
+      if (!path) return say("I can't open that one.")
+      return { ...say('Here you go.'), navigate: { pathname: path, params: {} } }
     }
 
     default:

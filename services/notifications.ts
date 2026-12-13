@@ -14,6 +14,11 @@ Notifications.setNotificationHandler({
   }),
 })
 
+/** True when notifications are allowed (never shows the system prompt). */
+export async function hasNotificationPermission(): Promise<boolean> {
+  return (await Notifications.getPermissionsAsync()).granted
+}
+
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('circles', {

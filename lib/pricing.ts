@@ -49,6 +49,16 @@ export function formatUsd(value: number): string {
   return `${value < 0 ? '-' : ''}$${num}`
 }
 
+/**
+ * Dollar amounts that are whole cents (Circle shares, pots, dues): always two decimals, so $0.10
+ * never reads $0.1000 or $0.1. "$1,250.00".
+ */
+export function formatUsdCents(value: number): string {
+  const n = Math.round(Math.abs(value) * 100) / 100
+  const s = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${value < 0 && n > 0 ? '-' : ''}$${s}`
+}
+
 /** Plain words for text-to-speech, e.g. "1,250 dollars". */
 export function spokenUsd(value: number): string {
   const rounded = Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 100) / 100

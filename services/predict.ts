@@ -8,6 +8,7 @@ import {
   buildNewRoundMemo,
   entryOpen,
   newRoundId,
+  OpenRoundExists,
   PRED_COINS,
   PredAsset,
   PredCoin,
@@ -42,6 +43,32 @@ export function usePredConfig() {
     queryFn: () => getJson<PredConfig>(`${base}/pred/config`),
     staleTime: 3_600_000,
   })
+}
+
+/** Open rounds across the user's Circles (for the in-app banner on Home and Circles). */
+export function useOpenPredictions(circleIds: string[], enabled = true) {
+  const { settings } = useSettings()
+  const base = settings.proxyUrl.replace(/\/+$/, '')
+  const ids = [...new Set(circleIds)].sort()
+  return useQuery({
+    queryKey: ['pred-open', base, ids.join(',')],
+    queryFn: () => fetchOpenRounds(base, ids),
+    enabled: enabled && ids.length > 0,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  })
+}
+
+export async function fetchOpenRounds(base: string, circleIds: string[]): Promise<PredRound[]> {
+  const ids = [...new Set(circleIds)].slice(0, 50)
+  if (!ids.length) return []
+  const res = await fetch(`${base}/pred/open?c=${ids.map(encodeURIComponent).join(',')}`, {
+    headers: { accept: 'application/json' },
+  })
+  // Servers before round 13 have no /pred/open: no banner, no alerts.
+  if (!res.ok) return []
+  const body = (await res.json().catch(() => ({}))) as { rounds?: PredRound[] }
+  return Array.isArray(body.rounds) ? body.rounds : []
 }
 
 export function usePredRounds(circleId: string | undefined, enabled: boolean) {
@@ -82,6 +109,7 @@ export function useStake() {
             coin: PredCoin
           }
         | { kind: 'join'; roundId: string; guess: number; amountRaw: bigint; coin: PredCoin; lock: number },
+      // The Worker base URL: a join checks entries are still open; a new round checks none is open.
       base?: string,
     ): Promise<TransferResult> => {
       if (!cfg.enabled || !cfg.escrow) throw new Error('Prediction rounds are not set up yet.')
@@ -95,6 +123,15 @@ export function useStake() {
         }
       }
       if (req.kind === 'new') {
+        // One open round per Circle: if someone already started one, join it instead.
+        if (base) {
+          const res = await fetch(`${base}/pred/round?c=${encodeURIComponent(req.circleId)}`).catch(() => null)
+          if (res && res.status === 409) {
+            const body = (await res.json().catch(() => ({}))) as { openRound?: PredRound }
+            qc.invalidateQueries({ queryKey: ['pred-rounds'] })
+            throw new OpenRoundExists(body.openRound ?? null)
+          }
+        }
         const { lock, end } = roundTimes(Math.floor(Date.now() / 1000), req.durationS)
         memo = buildNewRoundMemo({
           id: newRoundId(),
@@ -118,6 +155,7 @@ export function useStake() {
         tipLamports: tipFor(escrowLamports),
       })
       qc.invalidateQueries({ queryKey: ['pred-rounds'] })
+      qc.invalidateQueries({ queryKey: ['pred-open'] })
       return res
     },
     [transfer, connection, qc],

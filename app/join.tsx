@@ -8,11 +8,12 @@ import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
 import { Avatar } from '@/components/avatar'
 import { useProfile } from '@/services/profile'
 import { fetchCircle, joinCircle, restoreCircleFromInvite } from '@/services/circle-sync'
+import { loadDeletedCircles } from '@/services/storage'
 import { describeWalletError, useSignText } from '@/services/wallet'
 import { decodeInvite } from '@/lib/circle/invite'
 import { potUsd, roundDueDate } from '@/lib/circle/rounds'
 import { avatarForAddress } from '@/lib/avatars'
-import { formatUsd } from '@/lib/pricing'
+import { formatUsdCents } from '@/lib/pricing'
 import { tokensFor } from '@/lib/tokens'
 import { shortAddress } from '@/lib/address'
 import { friendlyError } from '@/lib/net-errors'
@@ -71,6 +72,12 @@ export default function JoinScreen() {
     setProblem(null)
     try {
       if (isMember) {
+        // Deleted before: a signed join also clears the hub's record, so it stays back after a reinstall.
+        const wasDeleted = (await loadDeletedCircles()).includes(c.id)
+        if (wasDeleted) {
+          const s = await joinCircle(c.id, me, { name: profile.name, avatar: profile.avatar }, sign).catch(() => null)
+          if (s) return done(s.circle.id)
+        }
         await restoreCircleFromInvite(c)
         return done(c.id)
       }
@@ -96,8 +103,8 @@ export default function JoinScreen() {
       <H1>{c.name}</H1>
       <Card>
         <Body>
-          {formatUsd(c.amountUsd)} share {c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} · {c.members.length}{' '}
-          member{c.members.length === 1 ? '' : 's'} · payout {formatUsd(potUsd(c))}
+          {formatUsdCents(c.amountUsd)} share {c.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} · {c.members.length}{' '}
+          member{c.members.length === 1 ? '' : 's'} · payout {formatUsdCents(potUsd(c))}
         </Body>
         <Muted>
           Pay in{' '}

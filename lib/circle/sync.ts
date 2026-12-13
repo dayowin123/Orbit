@@ -7,6 +7,7 @@
  */
 import { CADENCE_DAYS, Circle, isRetiredTestCircleId, TermSegment } from './types'
 import { termsDiffer } from './edit'
+import { formatUsdCents } from '../pricing'
 
 export interface MemberProfile {
   name: string
@@ -166,7 +167,7 @@ export function describeEvent(e: SyncEvent, nameOf: (a: string) => string): { ti
   if (e.kind === 'added')
     return {
       title: `You were added to ${e.circle.name}`,
-      body: `${nameOf(e.by)} added you to a $${e.circle.amountUsd} ${e.circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} Circle. Tap to see your turn.`,
+      body: `${nameOf(e.by)} added you to a ${formatUsdCents(e.circle.amountUsd)} ${e.circle.cadence === 'weekly' ? 'weekly' : 'every 2 weeks'} Circle. Tap to see your turn.`,
     }
   if (e.kind === 'joined')
     return {
@@ -193,6 +194,20 @@ export function activityLine(a: CircleActivity, nameOf: (a: string) => string): 
 /** Random host token (hex). The proxy keeps only its hash; it lets this phone update the Circle. */
 export function newHostToken(randomBytes: (n: number) => Uint8Array): string {
   return [...randomBytes(24)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Message the wallet signs to delete (hide) a Circle server side. Must match proxy hideMessage. */
+export function hideMessage(id: string, address: string, ts: number): string {
+  return `Teza8: delete Circle ${id} for ${address} at ${ts}`
+}
+
+/** Adds the server's tombstones (Circles this wallet deleted on any phone) to the local list. */
+export function mergeTombstones(local: readonly string[], server: unknown, max = 500): string[] {
+  if (!Array.isArray(server)) return [...local]
+  let out = [...local]
+  for (const id of server)
+    if (typeof id === 'string' && /^[a-z0-9]{6,16}$/.test(id) && !out.includes(id)) out = addTombstone(out, id, max)
+  return out
 }
 
 /**

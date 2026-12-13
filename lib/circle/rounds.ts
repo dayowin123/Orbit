@@ -1,5 +1,5 @@
 import { CADENCE_DAYS, Circle, TermSegment } from './types'
-import { formatUsd } from '../pricing'
+import { formatUsdCents } from '../pricing'
 
 const DAY_MS = 86_400_000
 
@@ -212,7 +212,7 @@ export function nextPayout(circles: Circle[], member: string, now: Date = new Da
 export function circleEventText(ev: Pick<CircleEvent, 'kind' | 'amountUsd'>): string {
   if (!(ev.amountUsd > 0))
     return ev.kind === 'collect' ? 'Your turn to collect · no contribution set' : 'No contribution set'
-  const usd = formatUsd(ev.amountUsd)
+  const usd = formatUsdCents(ev.amountUsd)
   return ev.kind === 'collect' ? `You collect a ${usd} payout` : `Pay your ${usd} share`
 }
 
@@ -242,7 +242,7 @@ export function circleEventRow(
   now: Date = new Date(),
 ): { weekday: string; day: string; title: string; subtitle: string; action: 'pay' | 'view' } {
   const set = ev.amountUsd > 0
-  const usd = formatUsd(ev.amountUsd)
+  const usd = formatUsdCents(ev.amountUsd)
   const d = daysUntil(ev.date, now)
   const when = d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`
   const title =

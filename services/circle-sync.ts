@@ -4,7 +4,9 @@ import { Circle } from '@/lib/circle/types'
 import {
   describeEvent,
   freshAddedEvents,
+  hideMessage,
   joinMessage,
+  mergeTombstones,
   MemberProfile,
   mergeSync,
   newHostToken,
@@ -20,6 +22,7 @@ import {
   loadSettings,
   markCircleDeleted,
   saveCircles,
+  saveDeletedCircles,
 } from './storage'
 import { notifyNow } from './notifications'
 
@@ -171,11 +174,26 @@ export async function joinCircle(
 }
 
 /**
- * Deletes a Circle from this phone for good. The hub has no leave/delete call (and the Worker is
- * not changed), so the Circle stays listed there; a tombstone keeps every sync, list and
- * notification from bringing it back. Joining again from an invite clears the tombstone.
+ * Deletes a Circle for good. A tombstone on this phone keeps every sync, list and notification
+ * from bringing it back, and (when `opts` carries the wallet and a signer) the hub records it too,
+ * keyed by wallet + Circle id, so clearing the app's data or reinstalling does not restore it.
+ * Joining again from an invite clears both. Returns whether the hub recorded it.
  */
-export async function deleteCircleOnPhone(id: string) {
+export async function deleteCircleOnPhone(
+  id: string,
+  opts?: { address: string | null; sign?: (message: string) => Promise<string> },
+): Promise<boolean> {
+  let recorded = false
+  if (opts?.address && opts.sign) {
+    try {
+      const ts = Math.floor(Date.now() / 1000)
+      const sig = await opts.sign(hideMessage(id, opts.address, ts))
+      await call('/circles/hide', { method: 'POST', body: { id, address: opts.address, ts, sig } })
+      recorded = true
+    } catch {
+      // Wallet closed or offline: still deleted on this phone (an older Worker has no /circles/hide).
+    }
+  }
   await markCircleDeleted(id)
   const all = await loadCircles()
   await saveCircles(all.filter((c) => c.id !== id))
@@ -185,6 +203,7 @@ export async function deleteCircleOnPhone(id: string) {
   const meta = await loadCircleMeta()
   delete meta[id]
   await writeJson(K.meta, meta)
+  return recorded
 }
 
 /** The user opens a Circle from an invite while it is already theirs: undelete it and save it. */
@@ -216,11 +235,16 @@ export function syncCircles(
         await publishCircle(c, { host: me, profile: opts.profile }).catch(() => null)
       }
     }
-    const res = await call<{ circles: unknown[] }>(`/circles/mine?w=${encodeURIComponent(me)}`)
-    const server = (res.circles ?? []).map(parseSynced).filter((x): x is SyncedCircle => !!x)
+    const res = await call<{ circles: unknown[]; hidden?: unknown }>(`/circles/mine?w=${encodeURIComponent(me)}`)
+    // Circles this wallet deleted (on this phone before a reinstall, or another phone) stay deleted.
+    const localGone = await loadDeletedCircles()
+    const gone = mergeTombstones(localGone, res.hidden)
+    if (gone.length !== localGone.length) await saveDeletedCircles(gone)
+    const server = (res.circles ?? [])
+      .map(parseSynced)
+      .filter((x): x is SyncedCircle => !!x)
+      .filter((x) => !gone.includes(x.circle.id))
     const known = await readJson<Record<string, string[]>>(K.known, {})
-    // Re-read: a Circle may have been deleted while the request was in flight.
-    const gone = await loadDeletedCircles()
     const merged = mergeSync(await loadCircles(), known, server, me, gone)
     await saveCircles(merged.circles)
     await writeJson(K.known, merged.known)

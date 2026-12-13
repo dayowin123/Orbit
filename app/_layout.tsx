@@ -16,15 +16,19 @@ import { useFonts } from 'expo-font'
 import { AppProviders } from '@/components/app-providers'
 import { colors, fonts } from '@/constants/theme'
 import { useCircles, useLabels, useWalletAddress } from '@/services/hooks'
-import { ensureNotificationPermission, scheduleCircleReminders } from '@/services/notifications'
+import {
+  ensureNotificationPermission,
+  hasNotificationPermission,
+  scheduleCircleReminders,
+} from '@/services/notifications'
 import { checkPaymentsAuto, registerBackgroundTask } from '@/services/background'
+import { checkNewPredictionsAuto } from '@/services/predict-watch'
 import { checkAlerts } from '@/services/alerts'
 import { checkMoneyReceived } from '@/services/money-watch'
 import { markAppOpened, maybeAskNudgePermission } from '@/services/nudges'
 import { refreshWidget } from '@/widget/update'
 import { ensureTeza8Wallet, loadTeza8Wallet, markBackupShown } from '@/services/teza8-wallet'
 import { useQueryClient } from '@tanstack/react-query'
-import { useSettings } from '@/components/settings-provider'
 import { AnimatedTeza8Logo, LOGO_INTRO_MS } from '@/components/teza8-logo-animated'
 import { Teza8Wordmark } from '@/components/teza8-logo'
 
@@ -129,7 +133,6 @@ function Boot() {
   const address = useWalletAddress()
   const { circles } = useCircles()
   const { labels } = useLabels()
-  const { settings } = useSettings()
   const qc = useQueryClient()
 
   // Teza8 Wallet: created on the first run after Phantom connects; the backup screen opens once.
@@ -176,8 +179,8 @@ function Boot() {
     return () => sub.remove()
   }, [router])
 
-  // Smart nudges: note each open (drops today's generic nudge) and ask for notifications once,
-  // from the second day the app is used, never on the first launch.
+  // Smart nudges: note each open (drops today's generic nudge). Notifications are asked for on the
+  // first launch above; this asks once more from the second day if that was dismissed.
   useEffect(() => {
     const opened = () =>
       markAppOpened()
@@ -190,17 +193,16 @@ function Boot() {
     return () => sub.remove()
   }, [])
 
+  // Notifications are always on (no switches): ask once on the first launch, then keep the Circle
+  // reminders in step with the Circles.
   useEffect(() => {
-    if (!settings.notifications) {
-      scheduleCircleReminders([], null).catch(() => {})
-      return
-    }
-    // Only ask for notifications once there is a Circle to remind about (no cold-launch prompt).
-    if (!circles.length) return
-    ensureNotificationPermission()
+    ensureNotificationPermission().catch(() => false)
+  }, [])
+  useEffect(() => {
+    hasNotificationPermission()
       .then((ok) => (ok ? scheduleCircleReminders(circles, address, labels) : 0))
       .catch(() => {})
-  }, [circles, address, labels, settings.notifications])
+  }, [circles, address, labels])
 
   useEffect(() => {
     refreshWidget().catch(() => {})
@@ -211,12 +213,17 @@ function Boot() {
   const hasCircles = circles.length > 0
   useEffect(() => {
     if (!hasCircles) return
-    const first = setTimeout(() => checkPaymentsAuto().catch(() => 0), 2500)
+    // New predictions in the user's Circles ride on the same checks.
+    const check = () => {
+      checkPaymentsAuto().catch(() => 0)
+      checkNewPredictionsAuto().catch(() => 0)
+    }
+    const first = setTimeout(check, 2500)
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') checkPaymentsAuto().catch(() => 0)
+      if (AppState.currentState === 'active') check()
     }, 180_000)
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') checkPaymentsAuto().catch(() => 0)
+      if (s === 'active') check()
     })
     return () => {
       clearTimeout(first)

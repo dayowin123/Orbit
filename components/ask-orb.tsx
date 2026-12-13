@@ -18,7 +18,7 @@ import { AnimatedTeza8Logo } from './teza8-logo-animated'
 
 const ACircle = Animated.createAnimatedComponent(Circle)
 
-export type OrbState = 'idle' | 'listening' | 'thinking'
+export type OrbState = 'idle' | 'listening' | 'thinking' | 'speaking'
 
 /** A 0..1 phase looping forever with `duration`. */
 function useLoop(duration: number, run: boolean) {
@@ -49,6 +49,7 @@ function useBlend(on: boolean, ms = 380) {
  *  - idle: the mark's normal loop and a faint breathing light behind it
  *  - listening: soft rings ripple out
  *  - thinking: the loop runs faster and a thin arc circles the base
+ *  - speaking: the mark pulses with the voice and green rings ripple out
  * `active` false rests the 8 (screen not focused). With reduce motion on, everything is still.
  */
 export function AskOrb({
@@ -63,30 +64,50 @@ export function AskOrb({
   const reduced = useReducedMotion()
   const run = !reduced && active
   const breathe = useLoop(3600, run)
-  const ripple = useLoop(1500, run && state === 'listening')
+  const ripple = useLoop(state === 'speaking' ? 900 : 1500, run && (state === 'listening' || state === 'speaking'))
   const spin = useLoop(1600, run && state === 'thinking')
   const listening = useBlend(state === 'listening')
   const thinking = useBlend(state === 'thinking')
+  const speaking = useBlend(state === 'speaking')
 
   const aura = useAnimatedProps(() => ({
-    opacity: 0.5 + 0.18 * Math.sin(breathe.value * Math.PI * 2) + 0.3 * Math.max(listening.value, thinking.value),
+    opacity:
+      0.5 +
+      0.18 * Math.sin(breathe.value * Math.PI * 2) +
+      0.3 * Math.max(listening.value, thinking.value, speaking.value),
   }))
-  const wave = (offset: number) => {
+  const wave = (offset: number, on: number) => {
     'worklet'
     const p = (ripple.value + offset) % 1
-    return { r: 34 + p * 15, strokeOpacity: 0.5 * (1 - p) * listening.value }
+    return { r: 34 + p * 15, strokeOpacity: 0.5 * (1 - p) * on }
   }
-  const w1 = useAnimatedProps(() => wave(0))
-  const w2 = useAnimatedProps(() => wave(0.5))
+  const w1 = useAnimatedProps(() => wave(0, listening.value))
+  const w2 = useAnimatedProps(() => wave(0.5, listening.value))
+  const s1 = useAnimatedProps(() => wave(0.25, speaking.value))
+  const s2 = useAnimatedProps(() => wave(0.75, speaking.value))
   const arc = useAnimatedProps(() => ({
     strokeDashoffset: -spin.value * 2 * Math.PI * 36,
     strokeOpacity: 0.9 * thinking.value,
   }))
   const lift = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + Math.sin(ripple.value * Math.PI * 2) * 0.03 * listening.value }],
+    transform: [
+      {
+        scale:
+          1 +
+          Math.sin(ripple.value * Math.PI * 2) * 0.03 * listening.value +
+          Math.abs(Math.sin(ripple.value * Math.PI * 2)) * 0.06 * speaking.value,
+      },
+    ],
   }))
 
-  const label = state === 'listening' ? 'Listening' : state === 'thinking' ? 'Thinking' : 'Teza8'
+  const label =
+    state === 'listening'
+      ? 'Listening'
+      : state === 'thinking'
+        ? 'Thinking'
+        : state === 'speaking'
+          ? 'Speaking'
+          : 'Teza8'
   const mark = Math.round(size * 0.46)
   return (
     <View accessible accessibilityLabel={label} style={{ width: size, height: size }}>
@@ -102,6 +123,8 @@ export function AskOrb({
         <G fill="none">
           <ACircle animatedProps={w1} cx={50} cy={50} stroke={BRAND.blue} strokeWidth={0.8} />
           <ACircle animatedProps={w2} cx={50} cy={50} stroke={BRAND.violet} strokeWidth={0.8} />
+          <ACircle animatedProps={s1} cx={50} cy={50} stroke={BRAND.green} strokeWidth={0.8} />
+          <ACircle animatedProps={s2} cx={50} cy={50} stroke={BRAND.blue} strokeWidth={0.8} />
         </G>
         <Circle cx={50} cy={50} r={33} fill={colors.card} stroke={colors.border} strokeWidth={0.6} />
         <ACircle

@@ -28,6 +28,21 @@ export function routeForAppUrl(url: string): string | null {
   const rest = url.trim().replace(/^[a-z][a-z0-9+.-]*:\/+/i, '')
   if (/^circles\/?(?:[?#]|$)/.test(rest)) return '/circles'
   if (/^profile\/?(?:[?#]|$)/.test(rest)) return '/profile'
-  const m = /^(circle|coin|token)\/([^/?#]+)/.exec(rest)
-  return m ? `/${m[1]}/${m[2]}` : null
+  const m = /^(circle|coin|token)\/([^/?#]+)(?:\/)?(\?[^#]*)?/.exec(rest)
+  if (!m) return null
+  // A prediction alert opens the round: teza8://circle/<id>?tab=predict&round=<roundId>
+  if (m[1] === 'circle' && m[3]) {
+    // Parsed by hand: React Native's URLSearchParams is incomplete on some versions.
+    const q: Record<string, string> = {}
+    for (const part of m[3].slice(1).split('&')) {
+      const [k, v = ''] = part.split('=')
+      if (k) q[k] = v
+    }
+    const keep: string[] = []
+    if (q.tab === 'predict') keep.push('tab=predict')
+    const round = q.round ?? ''
+    if (/^[a-z0-9]{6,12}$/.test(round)) keep.push(`round=${round}`)
+    if (keep.length) return `/circle/${m[2]}?${keep.join('&')}`
+  }
+  return `/${m[1]}/${m[2]}`
 }
