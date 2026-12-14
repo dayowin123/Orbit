@@ -53,6 +53,13 @@ APK signing certificate (from `eas credentials -p android`), several separated b
 npx wrangler secret put ANDROID_CERT_SHA256
 ```
 
+Optional voice backup: when the free Workers AI day is used up, `/ai/tts` gets the same Aura voice from Deepgram
+(free starting credit). Set a Deepgram API key; `/health` then shows `"voiceBackup": true`:
+
+```bash
+npx wrangler secret put DEEPGRAM_API_KEY
+```
+
 On Windows PowerShell use `npx.cmd wrangler deploy`. Check it: `https://<worker>/health` should show `"ai": true`.
 
 Notes: without a key, `/simple/price` still works on the public API with low rate limits, but `/onchain/*` endpoints need a key.

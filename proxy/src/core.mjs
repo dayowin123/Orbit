@@ -292,6 +292,7 @@ export async function handle(request, env, deps = {}) {
       predictions: Boolean((env.PRED_ESCROW_SECRET || '').trim()),
       circles: Boolean(env.CIRCLE_HUB),
       assetLinks: Boolean((env.ANDROID_CERT_SHA256 || '').trim()),
+      voiceBackup: Boolean((env.DEEPGRAM_API_KEY || '').trim()),
     })
   }
   const v = validateRequest(url.pathname, url.searchParams)
@@ -484,15 +485,35 @@ async function handleAi(request, url, env, deps) {
     const speaker = TTS_VOICES.includes(voice) ? voice : DEFAULT_VOICE
     const rl = limiter.check(ip, now())
     if (!rl.ok) return json(429, { error: 'Too many requests, slow down' }, { 'retry-after': String(rl.retryAfter) })
-    try {
-      const audio = await ttsAudio(env.AI, text, speaker)
-      return new Response(audio.body, {
+    const send = (audio, via) =>
+      new Response(audio.body, {
         status: 200,
-        headers: { 'content-type': audio.type, 'cache-control': 'public, max-age=86400', ...CORS },
+        headers: {
+          'content-type': audio.type,
+          'cache-control': 'public, max-age=86400',
+          'x-teza8-tts': via,
+          ...CORS,
+        },
       })
-    } catch {
-      return json(502, { error: 'Text to speech is unavailable right now' })
+    try {
+      return send(await ttsAudio(env.AI, text, speaker), 'cloudflare')
+    } catch {}
+    // Backup: the same Aura voice straight from Deepgram when the free Workers AI day is used up.
+    const dgKey = (env.DEEPGRAM_API_KEY || '').trim()
+    if (dgKey) {
+      try {
+        const res = await (deps.fetch ?? fetch)(
+          `https://api.deepgram.com/v1/speak?model=aura-${speaker}-en&encoding=mp3`,
+          {
+            method: 'POST',
+            headers: { authorization: `Token ${dgKey}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ text }),
+          },
+        )
+        if (res.ok) return send({ body: res.body, type: res.headers.get('content-type') || 'audio/mpeg' }, 'deepgram')
+      } catch {}
     }
+    return json(502, { error: 'Text to speech is unavailable right now' })
   }
 
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed' })

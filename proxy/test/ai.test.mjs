@@ -267,3 +267,23 @@ test('health reports the AI binding without leaking the key', async () => {
   assert.equal(JSON.stringify(body).includes('secret123'), false)
   assert.equal(body.keyLen, undefined)
 })
+
+test('tts: falls back to Deepgram with the same voice when Workers AI fails', async () => {
+  const ai = { run: async () => { throw new Error('daily allocation used') } }
+  const calls = []
+  const fetchMock = async (url, init) => {
+    calls.push({ url, init })
+    return new Response('ID3dg', { status: 200, headers: { 'content-type': 'audio/mpeg' } })
+  }
+  const env = { AI: ai, DEEPGRAM_API_KEY: 'k' }
+  const r = await handle(new Request('https://p/ai/tts?text=hi&voice=luna'), env, deps({ fetch: fetchMock }))
+  assert.equal(r.status, 200)
+  assert.equal(r.headers.get('x-teza8-tts'), 'deepgram')
+  assert.equal(new TextDecoder().decode(await r.arrayBuffer()), 'ID3dg')
+  assert.match(calls[0].url, /model=aura-luna-en/)
+  assert.equal(calls[0].init.headers.authorization, 'Token k')
+  // No key: still 502. Deepgram error: 502.
+  assert.equal((await handle(new Request('https://p/ai/tts?text=hi'), { AI: ai }, deps({ fetch: fetchMock }))).status, 502)
+  const bad = async () => new Response('no', { status: 401 })
+  assert.equal((await handle(new Request('https://p/ai/tts?text=hi'), env, deps({ fetch: bad }))).status, 502)
+})
