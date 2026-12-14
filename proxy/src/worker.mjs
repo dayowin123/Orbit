@@ -5,8 +5,9 @@ import { settleDue } from './predict.mjs'
 export { CircleHub } from './circles.mjs'
 
 export default {
-  async fetch(request, env) {
-    return handle(request, env)
+  async fetch(request, env, ctx) {
+    // Cache API writes finish after the response is sent.
+    return handle(request, env, { waitUntil: (p) => ctx.waitUntil(p) })
   },
   // Every minute: pay the winners of finished prediction rounds (no-op when the escrow is not set).
   async scheduled(_event, env, ctx) {

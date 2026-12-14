@@ -27,6 +27,8 @@
  * Zero dependencies: Solana transactions are built and signed here with WebCrypto Ed25519.
  */
 
+import { fetchCoinGecko } from './upstream.mjs'
+
 export const PRED_PREFIX = 'orbit:p1'
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 export const USDC_DECIMALS = 6
@@ -624,29 +626,66 @@ export async function loadRounds(env, deps = {}) {
   return { escrow, escrowAta, rounds: buildRounds(sigs, txs, escrowAta, escrow) }
 }
 
-/** CoinGecko USD price at the round's end: live price if we are within 3 min, else the nearest chart point. */
+/** Settlement prices already found (per isolate): a round's end price never changes. */
+const endPrices = new Map()
+/** Rounds whose price lookup just failed: retried after PRICE_RETRY_MS instead of every minute. */
+const priceMisses = new Map()
+export const PRICE_RETRY_MS = 5 * 60_000
+
+/** Test hook. */
+export function resetPriceMemo() {
+  endPrices.clear()
+  priceMisses.clear()
+}
+
+async function cgJson(env, deps, pathWithQuery) {
+  const r = await fetchCoinGecko(env, pathWithQuery, deps)
+  if (r.status !== 200) throw new Error(`CoinGecko ${r.status}`)
+  return JSON.parse(r.body)
+}
+
+/**
+ * CoinGecko USD price at the round's end: live price if we are within 3 min, else the nearest chart
+ * point. Keyed first, keyless when the key is refused (see upstream.mjs). Found prices are kept, and
+ * a failed lookup waits PRICE_RETRY_MS, so the every-minute cron does not spend calls on a retry loop.
+ */
 export async function priceAt(env, deps, coinId, end, nowS) {
-  const plan = String(env.COINGECKO_PLAN || 'demo').toLowerCase()
-  const key = String(env.COINGECKO_API_KEY || '').trim()
-  const base = plan === 'pro' ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3'
-  const headers = {
-    accept: 'application/json',
-    ...(key ? { [plan === 'pro' ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key']: key } : {}),
+  const memoKey = `${coinId}:${end}`
+  if (endPrices.has(memoKey)) return endPrices.get(memoKey)
+  const nowMs = nowS * 1000
+  const missAt = priceMisses.get(memoKey)
+  if (missAt !== undefined && nowMs - missAt < PRICE_RETRY_MS) return null
+  let px = null
+  try {
+    if (nowS - end <= 180) {
+      const v = (await cgJson(env, deps, `/simple/price?ids=${coinId}&vs_currencies=usd&precision=full`))?.[coinId]?.usd
+      if (typeof v === 'number' && v > 0) px = v
+    }
+    if (px === null) {
+      const body = await cgJson(
+        env,
+        deps,
+        `/coins/${coinId}/market_chart/range?vs_currency=usd&from=${end - 900}&to=${end + 900}`,
+      )
+      const pts = body?.prices ?? []
+      if (pts.length) {
+        let best = pts[0]
+        for (const p of pts) if (Math.abs(p[0] / 1000 - end) < Math.abs(best[0] / 1000 - end)) best = p
+        if (typeof best[1] === 'number' && best[1] > 0) px = best[1]
+      }
+    }
+  } catch {
+    px = null
   }
-  const f = deps.fetch ?? fetch
-  if (nowS - end <= 180) {
-    const r = await f(`${base}/simple/price?ids=${coinId}&vs_currencies=usd&precision=full`, { headers })
-    const v = (await r.json())?.[coinId]?.usd
-    if (typeof v === 'number' && v > 0) return v
+  if (px === null) {
+    if (priceMisses.size > 500) priceMisses.delete(priceMisses.keys().next().value)
+    priceMisses.set(memoKey, nowMs)
+    return null
   }
-  const r = await f(`${base}/coins/${coinId}/market_chart/range?vs_currency=usd&from=${end - 900}&to=${end + 900}`, {
-    headers,
-  })
-  const pts = (await r.json())?.prices ?? []
-  if (!pts.length) return null
-  let best = pts[0]
-  for (const p of pts) if (Math.abs(p[0] / 1000 - end) < Math.abs(best[0] / 1000 - end)) best = p
-  return best[1]
+  priceMisses.delete(memoKey)
+  if (endPrices.size > 500) endPrices.delete(endPrices.keys().next().value)
+  endPrices.set(memoKey, px)
+  return px
 }
 
 let settling = false

@@ -148,24 +148,28 @@ test('allowlist accepts the exact calls the multi-token pay flow makes', () => {
   }
 })
 
-test('quote prices are cached briefly so a 60 s quote is never priced from an old cache entry', () => {
-  assert.equal(ttlFor('/simple/price'), 20)
-  assert.ok(ttlFor('/simple/price') < 60)
+test('Demo TTLs follow how often CoinGecko refreshes each value', () => {
+  // simple/price refreshes about every 60 s on the public/Demo API; quotes read x-teza8-age instead
+  assert.equal(ttlFor('/simple/price'), 60)
   assert.equal(ttlFor('/coins/solana/market_chart'), 300)
+  assert.equal(ttlFor('/coins/solana/market_chart', new URLSearchParams('days=1')), 300)
+  assert.equal(ttlFor('/coins/solana/market_chart', new URLSearchParams('days=7')), 1800)
+  assert.equal(ttlFor('/coins/solana/market_chart', new URLSearchParams('days=30')), 3600)
+  assert.equal(ttlFor('/coins/solana/market_chart', new URLSearchParams('days=365')), 21600)
   assert.equal(ttlFor('/coins/list'), null)
 })
 
-test('simple/price cache entry expires after 20 s', async () => {
+test('simple/price cache entry expires after 60 s', async () => {
   const f = fakeFetch()
   const cache = createCache()
   let t = 0
   const deps = { fetch: f, cache, now: () => t }
   const path = '/api/v3/simple/price?ids=solana&vs_currencies=usd'
   await handle(req(path), {}, deps)
-  t = 19_000
+  t = 59_000
   await handle(req(path), {}, deps)
   assert.equal(f.calls.length, 1)
-  t = 21_000
+  t = 61_000
   await handle(req(path), {}, deps)
   assert.equal(f.calls.length, 2)
 })
@@ -190,13 +194,13 @@ test('allowlist accepts the CoinGecko discovery, alert and token-scan calls', ()
     403,
   )
   assert.equal(validateRequest('/api/v3/onchain/networks/eth/trending_pools', new URLSearchParams()).status, 403)
-  assert.equal(ttlFor(`/onchain/networks/solana/tokens/${SKR}/info`), 300)
+  assert.equal(ttlFor(`/onchain/networks/solana/tokens/${SKR}/info`), 3600)
 })
 
-test('simple/price caches 10 s on a paid plan (markets strip ticks every 10 s) and 20 s on Demo', async () => {
+test('simple/price caches 10 s on a paid plan (markets strip ticks every 10 s) and 60 s on Demo', async () => {
   for (const [plan, ttl] of [
     ['pro', 10],
-    ['demo', 20],
+    ['demo', 60],
   ]) {
     const f = async () =>
       new Response('{"bitcoin":{"usd":1}}', { status: 200, headers: { 'content-type': 'application/json' } })

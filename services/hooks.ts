@@ -14,6 +14,7 @@ import { Point, rangeOf, RangeId } from '@/lib/chart'
 import { ConvertSide, priceRequest } from '@/lib/convert'
 import { lastUpdatedMs, usdPrice } from '@/lib/pricing'
 import { isQuoteExpired, makeQuote, Quote, quoteSecondsLeft } from '@/lib/quote'
+import { QUOTE_MAX_PRICE_AGE_S, shouldAutoRefreshQuote } from '@/lib/price-basket'
 import { coingeckoIdsFor, deploymentOf, PayTokenSymbol, WATCH_ASSETS } from '@/lib/tokens'
 
 export function useWalletAddress(): string | null {
@@ -79,7 +80,8 @@ export function useStripMarkets() {
   const { settings } = useSettings()
   const cg = useCoinGecko()
   const tick = stripTickMs(useProxyPlan().data)
-  // 7-day lines and 24h change: one /coins/markets call every 2 min (the proxy caches 120 s).
+  // 7-day lines and 24h change: one /coins/markets call every 5 min (the proxy caches 5 min on Demo;
+  // the live price ticker below keeps the numbers current in between).
   const base = useQuery({
     queryKey: ['strip', settings.proxyUrl],
     queryFn: async () => {
@@ -87,8 +89,8 @@ export function useStripMarkets() {
       const order = new Map<string, number>(STRIP_COINS.map((id, i) => [id, i]))
       return [...rows].sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
     },
-    refetchInterval: 120_000,
-    staleTime: 115_000,
+    refetchInterval: 300_000,
+    staleTime: 295_000,
   })
   // Live price ticker: one /simple/price call every `tick` (10 s on Analyst, 60 s on Demo).
   const live = useQuery({
@@ -114,7 +116,7 @@ export function useStripMarkets() {
   return { ...base, data, tickMs: tick }
 }
 
-/** Live USD price of one coin for the chart's last point (/simple/price, cached 20 s by the proxy). */
+/** Live USD price of one coin for the chart's last point (/simple/price, cached 60 s by the proxy on Demo). */
 export function useLivePrice(coinId: string | null) {
   const { settings } = useSettings()
   const cg = useCoinGecko()
@@ -125,8 +127,9 @@ export function useLivePrice(coinId: string | null) {
       return { price: usdPrice(p, coinId!), at: lastUpdatedMs(p, coinId!) ?? Date.now() }
     },
     enabled: !!coinId,
-    refetchInterval: 30_000,
-    staleTime: 25_000,
+    // CoinGecko refreshes this price about once a minute, so polling faster only re-reads the cache.
+    refetchInterval: 60_000,
+    staleTime: 55_000,
   })
 }
 
@@ -222,7 +225,8 @@ export function useQuote(token: PayTokenSymbol | null, usd: number | null) {
     queryKey: ['quote', settings.proxyUrl, token, usd],
     queryFn: async () => {
       const t = deploymentOf(token!)
-      const prices = await cg.simplePrice([t.coingeckoId])
+      // Never priced from an old or stale proxy copy (the quote itself is valid 60 s).
+      const prices = await cg.simplePrice([t.coingeckoId], { maxAgeS: QUOTE_MAX_PRICE_AGE_S })
       const price = usdPrice(prices, t.coingeckoId)
       if (price === null || price <= 0) throw new Error(`CoinGecko has no USD price for ${t.symbol} right now`)
       return makeQuote({
@@ -246,10 +250,12 @@ export function useQuote(token: PayTokenSymbol | null, usd: number | null) {
     return () => clearInterval(t)
   }, [])
   const expired = !!q.data && isQuoteExpired(q.data, now)
-  const { refetch, isFetching } = q
+  const { refetch, isFetching, isError, errorUpdatedAt } = q
+  // After a failed refresh, wait a little before the next automatic try (no tight retry loop).
+  const due = shouldAutoRefreshQuote({ expired, fetching: isFetching, hasError: isError, errorAt: errorUpdatedAt, now })
   useEffect(() => {
-    if (expired && !isFetching) refetch()
-  }, [expired, isFetching, refetch])
+    if (due) refetch()
+  }, [due, refetch])
   return {
     quote: q.data ?? null,
     expired,

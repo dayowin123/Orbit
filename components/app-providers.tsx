@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { PropsWithChildren, useEffect, useMemo } from 'react'
 import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -81,6 +81,14 @@ export async function clearWalletAuthorization() {
 // Network failures retry with backoff (1 s, 2 s, 4 s, 8 s) and the last good data stays on screen.
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: shouldRetry, retryDelay, staleTime: 30_000 } },
+})
+
+// React Native has no window focus events, so React Query thought the app was always in front and kept
+// every refetchInterval (prices, charts, markets) running in the background. Tie focus to AppState:
+// polling pauses when Teza8 leaves the screen and refreshes once when it comes back.
+focusManager.setEventListener((handleFocus) => {
+  const sub = AppState.addEventListener('change', (s) => handleFocus(s === 'active'))
+  return () => sub.remove()
 })
 
 // Remove authorization records written by builds that had a devnet/mainnet switch.

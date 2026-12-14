@@ -1,4 +1,5 @@
 import { SimplePrice } from '@/lib/pricing'
+import { pickRows, priceTooOld, widenIds } from '@/lib/price-basket'
 
 export interface MarketRow {
   id: string
@@ -37,10 +38,18 @@ export class CoinGeckoClient {
     return this.get<T>(path, params)
   }
 
-  private async get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  /** `maxAgeS`: refuse a proxy copy older than this (x-teza8-age) or served STALE (quotes). */
+  private async get<T>(path: string, params: Record<string, string> = {}, maxAgeS?: number): Promise<T> {
     const qs = new URLSearchParams(params).toString()
     const base = this.proxyUrl.replace(/\/+$/, '')
     const res = await fetch(`${base}/api/v3${path}${qs ? `?${qs}` : ''}`, { headers: { accept: 'application/json' } })
+    if (
+      res.ok &&
+      maxAgeS !== undefined &&
+      priceTooOld(res.headers?.get?.('x-teza8-cache'), res.headers?.get?.('x-teza8-age'), maxAgeS)
+    ) {
+      throw new Error('Live price is unavailable right now. Retrying shortly.')
+    }
     if (!res.ok) {
       let msg = `Price service error ${res.status}`
       try {
@@ -55,15 +64,21 @@ export class CoinGeckoClient {
   /**
    * /simple/price in USD with 24h change and last_updated_at (one request for many ids).
    * Used for quotes at pay time, the pot's live value, Home, Wallet, Voice and the widget.
+   * Asks for the shared PRICE_BASKET plus `ids`, so every screen shares one proxy cache entry.
+   * `opts.maxAgeS` (quotes) refuses a cached copy older than that or a STALE one.
    */
-  simplePrice(ids: string[]): Promise<SimplePrice> {
-    return this.get<SimplePrice>('/simple/price', {
-      ids: [...new Set(ids)].join(','),
-      vs_currencies: 'usd',
-      include_24hr_change: 'true',
-      include_last_updated_at: 'true',
-      precision: 'full',
-    })
+  simplePrice(ids: string[], opts: { maxAgeS?: number } = {}): Promise<SimplePrice> {
+    return this.get<SimplePrice>(
+      '/simple/price',
+      {
+        ids: widenIds(ids).join(','),
+        vs_currencies: 'usd',
+        include_24hr_change: 'true',
+        include_last_updated_at: 'true',
+        precision: 'full',
+      },
+      opts.maxAgeS,
+    )
   }
 
   /**
@@ -93,14 +108,19 @@ export class CoinGeckoClient {
     })
   }
 
-  /** /coins/markets with 7-day sparklines: the Prices watch view (BTC, ETH, LTC, SOL, SKR, stablecoins). */
-  markets(ids: string[]): Promise<MarketRow[]> {
-    return this.get<MarketRow[]>('/coins/markets', {
+  /**
+   * /coins/markets with 7-day sparklines: the Prices watch view (BTC, ETH, LTC, SOL, SKR, stablecoins).
+   * Asks for the shared PRICE_BASKET plus `ids` (one proxy cache entry for the strip, widget, Prices
+   * view and wallet) and returns only the rows for `ids`.
+   */
+  async markets(ids: string[]): Promise<MarketRow[]> {
+    const rows = await this.get<MarketRow[]>('/coins/markets', {
       vs_currency: 'usd',
-      ids: [...new Set(ids)].join(','),
+      ids: widenIds(ids).join(','),
       sparkline: 'true',
       price_change_percentage: '24h',
     })
+    return Array.isArray(rows) ? pickRows(rows, ids) : rows
   }
 
   /** /coins/{id}/market_chart: coin-page chart (1D/7D/1M/1Y), Wallet sparklines and quote cross-checks. */
