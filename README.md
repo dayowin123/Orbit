@@ -10,7 +10,7 @@ Built for the CoinGecko x Superteam "Long Tail" hackathon, Seeker Mobile Apps tr
 
 ## Links
 
-- Demo video: <YOUTUBE_LINK>
+- Demo video: https://www.youtube.com/watch?v=okrigkNnxe8
 - Download APK: https://github.com/dayowin123/Teza8/releases/latest
 
 ## Features
